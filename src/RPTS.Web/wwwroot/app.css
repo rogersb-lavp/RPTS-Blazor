@@ -786,3 +786,6 @@ dl.facts dd { margin: 0; font-weight: 600; }
 .home-person a { color: var(--rpts-blue); font-weight: 600; text-decoration: none; word-break: break-all; }
 .home-person a:hover { text-decoration: underline; }
 [data-theme="dark"] .home-person a { color: var(--rpts-blue-sky); }
+
+/* About page: Raymond Building photo, as wide as the text below it */
+.about-photo { display: block; width: 100%; max-width: 72ch; height: auto; margin: 14px 0 10px; border-radius: var(--r-lg); border: 1px solid var(--line); }
