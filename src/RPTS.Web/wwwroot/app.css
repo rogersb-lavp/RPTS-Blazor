@@ -372,32 +372,37 @@ textarea.input { min-height: 64px; resize: vertical; line-height: 1.5; }
 /* ---------- Message sign (dashboard hero) ---------- */
 
 .dms {
+    /* engineering graph paper: light blue 24px squares, darker every 5th line */
+    --grid-minor: #a8cdf0;
+    --grid-major: #5b9ad6;
     position: relative;
-    background: #0e1112;
+    background-color: #fff;
+    background-image:
+        linear-gradient(var(--grid-major) 1px, transparent 1px),
+        linear-gradient(90deg, var(--grid-major) 1px, transparent 1px),
+        linear-gradient(var(--grid-minor) 1px, transparent 1px),
+        linear-gradient(90deg, var(--grid-minor) 1px, transparent 1px);
+    background-size: 120px 120px, 120px 120px, 24px 24px, 24px 24px;
+    background-position: -1px -1px;
     border-radius: var(--r-lg);
     padding: 22px 28px 24px;
-    color: var(--amber);
-    border: 6px solid #2b3236;
-    box-shadow: inset 0 0 0 1px #000;
+    color: var(--rpts-blue);
+    border: 2px solid var(--grid-major);
     overflow: hidden;
-}
-.dms::after {
-    /* LED matrix texture */
-    content: ""; position: absolute; inset: 0; pointer-events: none;
-    background-image: radial-gradient(circle at center, transparent 0 1.1px, #0e1112 1.3px);
-    background-size: 4px 4px;
-    opacity: 0.55;
 }
 .dms .line {
     position: relative; z-index: 1;
     font-weight: 800; text-transform: uppercase; letter-spacing: 0.06em;
     font-size: clamp(20px, 2.6vw, 34px); line-height: 1.22;
-    text-shadow: 0 0 12px #f2b70566;
 }
-.dms .line.small { font-size: clamp(14px, 1.3vw, 17px); letter-spacing: 0.08em; opacity: 0.9; }
+.dms .line.small { font-size: clamp(14px, 1.3vw, 17px); letter-spacing: 0.08em; color: var(--rpts-blue-top); }
 .dms .line .gap { display: inline-block; width: 1.4em; }
-.dms .line .ok { color: #7fe0b5; text-shadow: 0 0 12px #7fe0b555; }
-.dms .line .bad { color: #ff7a6b; text-shadow: 0 0 12px #ff7a6b55; }
+.dms .line .ok { color: #1f7a4d; }
+.dms .line .bad { color: #b3261e; }
+[data-theme="dark"] .dms { --grid-minor: #1f3a56; --grid-major: #2f5a82; background-color: #0f2236; color: #cfe2f3; }
+[data-theme="dark"] .dms .line.small { color: #8fbbe0; }
+[data-theme="dark"] .dms .line .ok { color: #7fe0b5; }
+[data-theme="dark"] .dms .line .bad { color: #ff8a7d; }
 
 /* ---------- Stats strip ---------- */
 
