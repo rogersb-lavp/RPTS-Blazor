@@ -183,15 +183,26 @@ h1:focus, h1:focus-visible { outline: none; box-shadow: none; }
 }
 .nav a svg { width: 19px; height: 19px; flex: none; opacity: 0.8; }
 .nav a:not(.active) {
-    /* light silver buttons, half see-through so the blue shows; brighter on mouse-over */
-    background: rgb(214 221 228 / 0.5);
-    border: 1px solid rgb(255 255 255 / 0.35);
-    color: #fff; text-shadow: 0 1px 2px rgb(10 30 50 / 0.55);
-    transition: background-color 120ms ease, color 120ms ease;
+    /* glass buttons: light silver at 70%, a shine across the top half, soft rounded edges */
+    border-radius: 12px;
+    background:
+        linear-gradient(180deg, rgb(255 255 255 / 0.55) 0%, rgb(255 255 255 / 0.18) 48%, rgb(255 255 255 / 0) 52%, rgb(255 255 255 / 0.10) 100%),
+        rgb(200 210 220 / 0.7);
+    border: 1px solid rgb(255 255 255 / 0.55);
+    box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.7), inset 0 -2px 4px rgb(20 50 80 / 0.18), 0 2px 6px rgb(5 20 40 / 0.25);
+    color: var(--rpts-blue-deep);
+    text-shadow: 0 1px 0 rgb(255 255 255 / 0.6);
+    transition: background-color 120ms ease, box-shadow 120ms ease, transform 120ms ease;
 }
-.nav a:not(.active) svg { filter: drop-shadow(0 1px 1px rgb(10 30 50 / 0.5)); }
-.nav a:not(.active):hover { background: rgb(228 233 238 / 0.92); color: var(--rpts-blue-deep); text-shadow: none; }
-.nav a:not(.active):hover svg { filter: none; opacity: 1; }
+.nav a:not(.active) svg { opacity: 1; }
+.nav a:not(.active):hover {
+    background:
+        linear-gradient(180deg, rgb(255 255 255 / 0.85) 0%, rgb(255 255 255 / 0.35) 48%, rgb(255 255 255 / 0.05) 52%, rgb(255 255 255 / 0.25) 100%),
+        rgb(225 232 240 / 0.95);
+    box-shadow: inset 0 1px 0 #fff, inset 0 -2px 4px rgb(20 50 80 / 0.15), 0 3px 10px rgb(5 20 40 / 0.3);
+    color: var(--rpts-blue-deep);
+}
+.nav a.active { border-radius: 12px; }
 .nav a.active { border: 1px solid transparent; }
 /* active item: a dashed amber lane line */
 .nav a.active { background: var(--rpts-blue-deep); color: #fff; box-shadow: inset 0 0 0 1px #ffffff1f; }
