@@ -185,7 +185,7 @@ h1:focus, h1:focus-visible { outline: none; box-shadow: none; }
 .nav a:not(.active) {
     /* glass: a clear silver pane over the blue, a bright curved reflection on top,
        light caught along the bottom edge, and a blurred view of what's behind */
-    border-radius: 12px;
+    border-radius: 5px;
     background:
         linear-gradient(180deg, rgb(255 255 255 / 0) 55%, rgb(255 255 255 / 0.35) 100%),
         linear-gradient(180deg, rgb(214 224 234 / 0.62), rgb(178 194 210 / 0.72));
@@ -198,7 +198,7 @@ h1:focus, h1:focus-visible { outline: none; box-shadow: none; }
         inset 0 -6px 10px -4px rgb(255 255 255 / 0.55),
         inset 0 0 0 1px rgb(40 80 120 / 0.12),
         0 3px 8px rgb(5 20 40 / 0.35);
-    transition: box-shadow 120ms ease, transform 120ms ease, filter 120ms ease;
+    transition: box-shadow 400ms ease, transform 400ms ease, filter 400ms ease;
 }
 /* dark steel lettering: crisp, sits on top of the reflection */
 .nav a:not(.active) .lbl, .nav a:not(.active) svg { position: relative; z-index: 1; }
@@ -214,9 +214,11 @@ h1:focus, h1:focus-visible { outline: none; box-shadow: none; }
     /* the curved reflection on the glass, lying over the metal lettering */
     content: ""; position: absolute; pointer-events: none; z-index: 0;
     left: 5px; right: 5px; top: 2px; height: 46%;
-    border-radius: 10px 10px 50% 50% / 10px 10px 18px 18px;
+    border-radius: 3px 3px 50% 50% / 3px 3px 14px 14px;
     background: linear-gradient(180deg, rgb(255 255 255 / 0.7), rgb(255 255 255 / 0.06));
+    opacity: 0.85; transition: opacity 400ms ease;
 }
+.nav a:not(.active):hover::after { opacity: 1; }
 .nav a:not(.active):hover {
     filter: brightness(1.08);
     transform: translateY(-1px);
@@ -227,7 +229,7 @@ h1:focus, h1:focus-visible { outline: none; box-shadow: none; }
         0 6px 14px rgb(5 20 40 / 0.4);
 }
 .nav a:not(.active):active { transform: translateY(0); filter: brightness(0.97); }
-.nav a.active { border-radius: 12px; }
+.nav a.active { border-radius: 5px; }
 .nav a.active .lbl { font-size: 15.5px; font-weight: 800; }
 .nav a.active { border: 1px solid transparent; }
 /* active item: a dashed amber lane line */
