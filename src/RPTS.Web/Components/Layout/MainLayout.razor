@@ -13,17 +13,25 @@
                 <div class="brand-sub">Research Project<br />Tracking System</div>
             </div>
         </a>
+        <svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+            <defs>
+                <linearGradient id="rpts-metal" gradientUnits="userSpaceOnUse" x1="0" y1="3" x2="0" y2="21">
+                    <stop offset="0" stop-color="#5d6e7f" /><stop offset="0.45" stop-color="#2a3a4a" />
+                    <stop offset="0.55" stop-color="#16222e" /><stop offset="1" stop-color="#4b5d6f" />
+                </linearGradient>
+            </defs>
+        </svg>
         <nav class="nav" @onclick="() => NavOpen = false">
-            <NavLink href="/home"><Icon Name="home" /> Home</NavLink>
-            <NavLink href="/" Match="NavLinkMatch.All"><Icon Name="dashboard" /> Dashboard</NavLink>
-            <NavLink href="/projects"><Icon Name="projects" /> Projects</NavLink>
-            <NavLink href="/reports"><Icon Name="reports" /> Reports</NavLink>
+            <NavLink href="/home"><Icon Name="home" /> <span class="lbl">Home</span></NavLink>
+            <NavLink href="/" Match="NavLinkMatch.All"><Icon Name="dashboard" /> <span class="lbl">Dashboard</span></NavLink>
+            <NavLink href="/projects"><Icon Name="projects" /> <span class="lbl">Projects</span></NavLink>
+            <NavLink href="/reports"><Icon Name="reports" /> <span class="lbl">Reports</span></NavLink>
             <AuthorizeView Roles="Admin">
-                <NavLink href="/people"><Icon Name="people" /> People</NavLink>
+                <NavLink href="/people"><Icon Name="people" /> <span class="lbl">People</span></NavLink>
             </AuthorizeView>
             <div class="nav-group">Help</div>
-            <NavLink href="/about"><Icon Name="info" /> About RPTS</NavLink>
-            <a href="mailto:@Options.Value.ContactEmail?subject=RPTS%20question"><Icon Name="mail" /> Contact us</a>
+            <NavLink href="/about"><Icon Name="info" /> <span class="lbl">About RPTS</span></NavLink>
+            <a href="mailto:@Options.Value.ContactEmail?subject=RPTS%20question"><Icon Name="mail" /> <span class="lbl">Contact us</span></a>
         </nav>
         <AuthorizeView>
             <div class="rail-foot">
