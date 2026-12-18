@@ -779,3 +779,23 @@ dl.facts dd { margin: 0; font-weight: 600; }
     .bn-laurel { width: 54px; }
     .bn-amount { font-size: 32px; }
 }
+
+/* ---------- Home page: logos and contacts ---------- */
+
+.home-logos {
+    display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 48px;
+    background: #fff; border: 1px solid var(--line); border-radius: var(--r-lg);
+    padding: 22px 28px; margin-bottom: 24px;
+}
+.home-logos img { height: 96px; width: auto; max-width: 100%; }
+.home-people { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 22px; }
+.home-person {
+    margin: 0; background: var(--paper); border: 1px solid var(--line); border-radius: var(--r-lg);
+    overflow: hidden; display: flex; flex-direction: column;
+}
+.home-person img { width: 100%; aspect-ratio: 270 / 347; object-fit: cover; display: block; }
+.home-person figcaption { padding: 14px 16px 16px; font-size: 14px; line-height: 1.45; color: var(--ink-2); }
+.home-person .name { font-size: 17px; font-weight: 800; color: var(--ink); margin-bottom: 2px; }
+.home-person a { color: var(--rpts-blue); font-weight: 600; text-decoration: none; word-break: break-all; }
+.home-person a:hover { text-decoration: underline; }
+[data-theme="dark"] .home-person a { color: var(--rpts-blue-sky); }

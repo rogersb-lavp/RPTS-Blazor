@@ -1,97 +1,34 @@
-﻿
-@page "/home"
+﻿@page "/home"
 
-<img src="\img\RPTS Home.png"
-     alt="The RPTS Home page"
-     style="max-width: 100%; height: auto;" />
+<PageTitle>Home · RPTS</PageTitle>
 
+<div class="home-logos">
+    <img src="img/home/kytc-logo.png" alt="Kentucky Transportation Cabinet" />
+    <img src="img/home/ktc-wordmark.png" alt="Kentucky Transportation Center" />
+</div>
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-@* 
-
-@rendermode InteractiveServer
-
-<PageTitle>Blank Page</PageTitle>
-<h3>home</h3>
-
-<img src="images/photo.jpg"
-     alt="Description of the image"
-     style="max-width: 100%; height: auto;" />
-
-@* <button class="btn btn-primary" @onclick="ShowImage">
-    Show PNG
-</button>
-
-@if (showImage)
-{
-    <img src="/images/example.png"
-         alt="Example PNG"
-         style="max-width: 100%; height: auto;" />
-}
-
-@code {
-    private bool showImage;
-
-    private void ShowImage()
+<div class="home-people">
+    @foreach (var p in People)
     {
-        showImage = true;
+        <figure class="home-person">
+            <img src="@($"img/home/{p.Photo}.jpg")" alt="@p.Name" />
+            <figcaption>
+                <div class="name">@p.Name</div>
+                <div>@p.Title</div>
+                <div>@p.Org</div>
+                <a href="mailto:@p.Email">@p.Email</a>
+            </figcaption>
+        </figure>
     }
-}
- *@
-
-
-
-
-
-
-
-
-
-
-
-@* <h3>Home</h3>
-
-<img src="/Templates/RPTS Home.png"
-     alt="Description of the image"
-     style="max-width: 100%; height: auto;" />
-
-
- *@
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-@* <h3>home</h3>
+</div>
 
 @code {
+    private sealed record Person(string Photo, string Name, string Title, string Org, string Email);
 
-
-} *@
+    private static readonly Person[] People =
+    [
+        new("siwula", "Jason Siwula, P.E.", "Asst. State Highway Engineer", "Kentucky Transportation Cabinet", "jason.siwula@ky.gov"),
+        new("stanley", "Jarrod Stanley, P.E.", "Research Coordinator", "Kentucky Transportation Cabinet", "jarrod.stanley@ky.gov"),
+        new("kreis", "Doug Kreis, Ph.D., P.E., PMP", "Director", "Kentucky Transportation Center", "dougkreis@uky.edu"),
+    ];
+}
