@@ -1,0 +1,27 @@
+@* A funding summary framed like an engraved note: guilloche borders, a column at each end,
+   laurel sprays around the headline figure, and a rosette watermark. All artwork is original
+   SVG in wwwroot/img/money; nothing here copies an actual banknote design. *@
+
+<section class="banknote" aria-label="@Label">
+    <div class="bn-col" aria-hidden="true"></div>
+    <div class="bn-face">
+        <div class="bn-rosette" aria-hidden="true"></div>
+        <div class="bn-label">@Label</div>
+        <div class="bn-figure">
+            <span class="bn-laurel" aria-hidden="true"></span>
+            <span class="bn-amount num">@Amount</span>
+            <span class="bn-laurel flip" aria-hidden="true"></span>
+        </div>
+        @if (ChildContent is not null)
+        {
+            <div class="bn-items">@ChildContent</div>
+        }
+    </div>
+    <div class="bn-col" aria-hidden="true"></div>
+</section>
+
+@code {
+    [Parameter, EditorRequired] public string Label { get; set; } = "";
+    [Parameter, EditorRequired] public string Amount { get; set; } = "";
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+}

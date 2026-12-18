@@ -208,8 +208,14 @@
         break;
 
     case "budget":
+        <Banknote Label="Total project budget" Amount="@Parse.Currency(m.TotalBudget)">
+            <div><b class="num">@Parse.Currency(m.TotalSpent)</b><span>Expended (@m.FundsPct.ToString("0")%)</span></div>
+            <div><b class="num">@Parse.Currency(m.Remaining)</b><span>Remaining</span></div>
+            <div><b class="num">@m.WorkVsFunds.ToString("+0;-0;0")</b><span>Work vs funds, points</span></div>
+        </Banknote>
+        <div style="height:18px"></div>
         <div class="grid cols-12">
-            <section class="panel span-7">
+            <section class="panel money span-7">
                 <div class="panel-head"><h2>Budget by fiscal year</h2><span class="aside">Bar is budgeted; inner line is expended</span></div>
                 <div class="panel-body">
                     @{ var years = Slots.Budget.Rows(p); var max = years.Select(y => Parse.Money(y["budgeted"])).DefaultIfEmpty(1).Max(); }
@@ -233,7 +239,7 @@
                     </div>
                 </div>
             </section>
-            <section class="panel span-5">
+            <section class="panel money span-5">
                 <div class="panel-head"><h2>Totals</h2></div>
                 <div class="panel-body">
                     <dl class="facts">
