@@ -1,0 +1,68 @@
+@* Read-only table of one numbered group (milestones, revisions, …). *@
+@{ var rows = Group.Rows(Project); var cols = Group.Fields.Where(f => f.Kind != SlotKind.Bool || ShowBools).ToList(); }
+<section class="panel" style="padding:4px 0">
+    <div class="panel-head" style="padding-bottom:6px">
+        <h2>@Title</h2>
+        <span class="aside">@rows.Count of @Group.Capacity</span>
+    </div>
+    @if (rows.Count == 0)
+    {
+        <div class="empty" style="padding:18px 20px">None recorded.</div>
+    }
+    else
+    {
+        <div class="table-wrap">
+            <table class="data compact">
+                <thead><tr>@foreach (var f in cols) { <th class="@(f.Kind is SlotKind.Money ? "right" : "")">@f.Label</th> }</tr></thead>
+                <tbody>
+                    @foreach (var r in rows)
+                    {
+                        <tr>
+                            @foreach (var f in cols)
+                            {
+                                var v = f.Get(Project, r.Index);
+                                <td class="@(f.Kind is SlotKind.Money ? "right num" : f.Kind is SlotKind.Date ? "num" : "")" style="@(f.Kind is SlotKind.LongText ? "min-width:240px" : f.Kind is SlotKind.Date ? "white-space:nowrap" : "")">
+                                    @Render(f, v)
+                                </td>
+                            }
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+</section>
+
+@code {
+    [Parameter, EditorRequired] public SlotGroup Group { get; set; } = default!;
+    [Parameter, EditorRequired] public ProjReport Project { get; set; } = default!;
+    [Parameter] public string Title { get; set; } = "";
+    [Parameter] public bool ShowBools { get; set; } = true;
+
+    private static RenderFragment Render(SlotField f, object? v) => __builder =>
+    {
+        var s = v?.ToString();
+        switch (f.Kind)
+        {
+            case SlotKind.Bool:
+                <span>@(v is true ? "Yes" : v is false ? "No" : "—")</span>
+                break;
+            case SlotKind.Date:
+                <span>@(Parse.Date(s)?.ToString("MMM d, yyyy") ?? (string.IsNullOrWhiteSpace(s) ? "—" : s))</span>
+                break;
+            case SlotKind.Money:
+                <span>@(Parse.MoneyOrNull(s) is { } m ? Parse.Currency(m) : "—")</span>
+                break;
+            case SlotKind.Url:
+                <a href="@RPTS.Web.Components.Pages.ProjectDetails.SafeUrl(s)" target="_blank" rel="noopener">@s</a>
+                break;
+            case SlotKind.YesNo:
+                if (Parse.IsYes(s)) { <span class="health ok"><i></i>Yes</span> }
+                else { <span class="muted">@(string.IsNullOrWhiteSpace(s) ? "—" : s)</span> }
+                break;
+            default:
+                <span class="prose">@(string.IsNullOrWhiteSpace(s) ? "—" : s)</span>
+                break;
+        }
+    };
+}

@@ -1,0 +1,526 @@
+@page "/projects/{Id:int}/edit"
+@page "/projects/new"
+@inject IProjectStore Store
+@inject IPeopleStore People
+@inject Portfolio Portfolio
+@inject NavigationManager Nav
+@inject Toasts Toasts
+@inject IJSRuntime JS
+
+<PageTitle>@(IsNew ? "New project" : $"Edit {Code}") · RPTS</PageTitle>
+
+@if (Denied)
+{
+    <div class="notice error">Only the project's PI or Co-PIs, and RPTS administrators, can edit this project.
+        @if (!IsNew) { <a href="/projects/@Id">Back to the project</a> }</div>
+    return;
+}
+@if (P is null)
+{
+    <p class="muted">@(Missing ? "That project was not found." : "Loading…")</p>
+    return;
+}
+
+<div class="crumbs">
+    <a href="/projects">Projects</a> /
+    @if (!IsNew)
+    {
+        <a href="/projects/@Id">@Code</a><text> / </text>
+    }
+    @(IsNew ? "New project" : "Edit")
+</div>
+
+<div class="page-head">
+    <div class="titles">
+        <h1>@(IsNew ? "New project" : (string.IsNullOrWhiteSpace(P.ProjName) ? Code : P.ProjName))</h1>
+        @if (!IsNew)
+        {
+            <p>Last changed @Changed(P.DateLastChanged).</p>
+        }
+    </div>
+</div>
+
+<NavigationLock ConfirmExternalNavigation="@Dirty" OnBeforeInternalNavigation="BeforeNavigate" />
+<ConfirmDialog @bind-Open="AskLeave" Title="Leave without saving?" ConfirmText="Discard changes" Danger="true" OnConfirm="ConfirmLeave">
+    <p>Your changes to this project have not been saved.</p>
+</ConfirmDialog>
+
+<datalist id="dl-pi">@foreach (var n in PiNames) { <option value="@n"></option> }</datalist>
+<datalist id="dl-sac">@foreach (var n in SacNames) { <option value="@n"></option> }</datalist>
+<datalist id="dl-fhwa">@foreach (var n in FhwaNames) { <option value="@n"></option> }</datalist>
+<datalist id="dl-all">@foreach (var n in AllNames) { <option value="@n"></option> }</datalist>
+
+@if (ShowErrors && Errors.Count > 0)
+{
+    <div class="notice error" role="alert">
+        <b>Fix @Errors.Count @(Errors.Count == 1 ? "problem" : "problems") before saving:</b>
+        <ul style="margin:6px 0 0;padding-left:20px">
+            @foreach (var e in Errors.Values.Distinct().Take(8))
+            {
+                <li>@e</li>
+            }
+        </ul>
+    </div>
+}
+
+<div class="editor">
+    <nav class="editor-nav" aria-label="Sections">
+        @foreach (var s in Sections)
+        {
+            <button type="button" class="@(Section == s.Key ? "on" : "")" @onclick="() => Go(s.Key)">
+                <span>@s.Title</span>
+                @if (ShowErrors && SectionHasError(s.Key))
+                {
+                    <span class="bad">●</span>
+                }
+                else if (s.Count is { } n && n > 0)
+                {
+                    <span class="n">@n</span>
+                }
+            </button>
+        }
+    </nav>
+
+    <div>
+        @switch (Section)
+        {
+            case "info":
+                <section class="panel"><div class="panel-head"><h2>Project information</h2></div><div class="panel-body">
+                    <div class="form-grid">
+                        <Fld Project="P" Prop="ProjType" Options="Lookups.ProjectTypes" Required="true" Error="@Err("ProjType")" OnChange="Changed" />
+                        @if (P.ProjType == "Other")
+                        {
+                            <Fld Project="P" Prop="ProjTypeOther" Label="Other project type" OnChange="Changed" />
+                        }
+                        <Fld Project="P" Prop="ProjNumber" Required="true" Error="@Err("ProjNumber")" Placeholder="e.g. 27-715" OnChange="Changed" />
+                        <Fld Project="P" Prop="ProjName" Label="Project name" Wide="true" Required="true" Error="@Err("ProjName")" OnChange="Changed" />
+                        <Fld Project="P" Prop="ProjEntity" Options="Lookups.Entities" OnChange="Changed" />
+                        @if (P.ProjEntity == "Other")
+                        {
+                            <Fld Project="P" Prop="ProjEntityOther" Label="Other entity" OnChange="Changed" />
+                        }
+                        <Fld Project="P" Prop="programCategory" Label="Program area" Options="Lookups.ProgramCategories" OnChange="Changed" />
+                        <Fld Project="P" Prop="CurrentStatus" Options="Lookups.Statuses" Required="true" Error="@Err("CurrentStatus")" OnChange="Changed" />
+                        <Fld Project="P" Prop="StartDate" Kind="SlotKind.Date" Required="true" Error="@Err("StartDate")" OnChange="Changed" />
+                        <Fld Project="P" Prop="SchEndDate" Kind="SlotKind.Date" Required="true" Error="@Err("SchEndDate")" OnChange="Changed" />
+                        <Fld Project="P" Prop="ActualEndDate" Kind="SlotKind.Date" Error="@Err("ActualEndDate")" OnChange="Changed" />
+                        <Fld Project="P" Prop="DateApproved" Kind="SlotKind.Date" OnChange="Changed" />
+                        <Fld Project="P" Prop="websitelink" Label="External website link" Kind="SlotKind.Url" Wide="true" OnChange="Changed" />
+                    </div>
+                </div></section>
+                break;
+
+            case "people":
+                <section class="panel"><div class="panel-head"><h2>People</h2><span class="aside">Type to pick from the RPTS people list</span></div><div class="panel-body">
+                    <div class="form-grid">
+                        <Fld Project="P" Prop="NamePI" List="dl-pi" OnChange="PeopleChanged" Hint="A PI can edit projects they lead." />
+                        <Fld Project="P" Prop="NamePIemail" Label="PI email" OnChange="Changed" />
+                        <Fld Project="P" Prop="CoPI" Label="Co-PI" List="dl-pi" OnChange="Changed" />
+                        <Fld Project="P" Prop="CoPI2" Label="2nd Co-PI" List="dl-pi" OnChange="Changed" />
+                        <Fld Project="P" Prop="NameSACchair" List="dl-sac" OnChange="PeopleChanged" />
+                        <Fld Project="P" Prop="NameSACemail" Label="SAC chair email" OnChange="Changed" />
+                        <Fld Project="P" Prop="CoChair" Label="SAC co-chair" List="dl-sac" OnChange="Changed" />
+                        <Fld Project="P" Prop="FHWAName" List="dl-fhwa" OnChange="PeopleChanged" />
+                        <Fld Project="P" Prop="NameFHWAemail" Label="FHWA email" OnChange="Changed" />
+                    </div>
+                </div></section>
+                <div style="height:18px"></div>
+                <section class="panel"><div class="panel-head"><h2>Work plan approval</h2></div><div class="panel-body">
+                    <div class="form-grid">
+                        <Fld Project="P" Prop="PIWorkPlanAprby1" List="dl-sac" OnChange="Changed" />
+                        <Fld Project="P" Prop="PIDateApproved1" Label="Date approved" Kind="SlotKind.Date" OnChange="Changed" />
+                    </div>
+                </div></section>
+                break;
+
+            case "about":
+                <section class="panel"><div class="panel-head"><h2>Description</h2></div><div class="panel-body">
+                    <div class="form-grid">
+                        <Fld Project="P" Prop="txtProjectDescr" Label="Project description" Kind="SlotKind.LongText" Wide="true" Rows="6" OnChange="Changed" />
+                        <Fld Project="P" Prop="txtBackgrProbStatement" Label="Background and problem statement" Kind="SlotKind.LongText" Wide="true" Rows="6" OnChange="Changed" />
+                        <Fld Project="P" Prop="ProjWEBDescription" Label="Short description for the project website" Kind="SlotKind.LongText" Wide="true" Rows="3" OnChange="Changed" />
+                    </div>
+                </div></section>
+                <div style="height:18px"></div>
+                <section class="panel"><div class="panel-head"><h2>Objectives</h2></div><div class="panel-body">
+                    <SlotEditor Group="Slots.Objectives" Project="P" ItemName="Objective" OnChange="Changed" />
+                </div></section>
+                break;
+
+            case "funding":
+                <section class="panel"><div class="panel-head"><h2>Accounts and funding strips</h2></div><div class="panel-body">
+                    <h3 style="margin-bottom:10px">UK account numbers</h3>
+                    <SlotEditor Group="Slots.Accounts" Project="P" ItemName="Account" OnChange="Changed" />
+                    <h3 style="margin:22px 0 10px">Funding strips</h3>
+                    <SlotEditor Group="Slots.FundingStrips" Project="P" ItemName="Strip" OnChange="Changed" />
+                    <div class="form-grid" style="margin-top:22px">
+                        <Fld Project="P" Prop="ProjMatch" Kind="SlotKind.YesNo" OnChange="Changed" />
+                        @if (Parse.IsYes(P.ProjMatch))
+                        {
+                            <Fld Project="P" Prop="MatchComment1" Label="Match details" Kind="SlotKind.LongText" Wide="true" Rows="2" OnChange="Changed" />
+                        }
+                    </div>
+                </div></section>
+                break;
+
+            case "budget":
+                <section class="panel"><div class="panel-head"><h2>Budget by fiscal year</h2>
+                    <span class="aside num">Total @Parse.Currency(Metrics.TotalBudget), expended @Parse.Currency(Metrics.TotalSpent)</span></div>
+                    <div class="panel-body">
+                        <SlotEditor Group="Slots.Budget" Project="P" ItemName="Fiscal year" Errors="SlotErr" OnChange="Changed" />
+                    </div>
+                </section>
+                break;
+
+            case "tasks":
+                <div class="meter @(Math.Abs(Metrics.TotalEffort - 100) < 0.5 || Metrics.TaskCount == 0 ? "good" : "bad")" style="margin-bottom:14px">
+                    <Icon Name="@(Math.Abs(Metrics.TotalEffort - 100) < 0.5 ? "check" : "alert")" />
+                    Effort across tasks adds to @Metrics.TotalEffort.ToString("0")%@(Math.Abs(Metrics.TotalEffort - 100) < 0.5 ? "." : ". It should total 100%.")
+                    <span style="margin-left:auto">Work done: @Metrics.WorkPct.ToString("0")%</span>
+                </div>
+                <section class="panel"><div class="panel-head"><h2>Task breakdown</h2></div><div class="panel-body">
+                    <SlotEditor Group="Slots.Tasks" Project="P" ItemName="Task" Errors="SlotErr" OnChange="Changed" />
+                </div></section>
+                break;
+
+            case "milestones":
+                <section class="panel"><div class="panel-head"><h2>Milestones and deliverables</h2></div><div class="panel-body">
+                    <SlotEditor Group="Slots.Milestones" Project="P" ItemName="Milestone" Errors="SlotErr" OnChange="Changed" />
+                </div></section>
+                break;
+
+            case "qpr":
+                <section class="panel"><div class="panel-head"><h2>Quarterly progress</h2>
+                    <span class="aside">Quarter ending dates are Mar 31, Jun 30, Sep 30 or Dec 31</span></div>
+                    <div class="panel-body">
+                        <div class="form-grid">
+                            <div class="field">
+                                <label for="qtr">Quarter ending</label>
+                                <select id="qtr" class="input" value="@(Parse.Date(P.QtrEnding)?.ToString("MM/dd/yyyy") ?? "")" @onchange="e => SetQuarter(e.Value?.ToString())">
+                                    <option value="">— Select —</option>
+                                    @foreach (var q in QuarterChoices)
+                                    {
+                                        <option value="@q.ToString("MM/dd/yyyy")">@q.ToString("MMMM d, yyyy")</option>
+                                    }
+                                </select>
+                            </div>
+                            <Fld Project="P" Prop="BilledthisQtr" Label="Amount billed this quarter" Kind="SlotKind.Money" OnChange="Changed" />
+                            <Fld Project="P" Prop="FinalReportFlag" Label="Last report for this project?" Kind="SlotKind.YesNo" OnChange="Changed" />
+                            <Fld Project="P" Prop="WorkAccomplishedandProblsEnc" Label="Work accomplished this quarter" Kind="SlotKind.LongText" Wide="true" Rows="7" OnChange="Changed" />
+                            <Fld Project="P" Prop="ExplforTasksBehindSch" Label="Problems encountered, and why tasks are behind schedule" Kind="SlotKind.LongText" Wide="true" Rows="5" OnChange="Changed"
+                                 Hint="@(Metrics.TasksBehind > 0 ? $"{Metrics.TasksBehind} task(s) are behind schedule; explain them here." : null)" />
+                        </div>
+                    </div>
+                </section>
+                <div style="height:18px"></div>
+                <section class="panel"><div class="panel-head"><h2>Monthly reports</h2></div><div class="panel-body">
+                    <SlotEditor Group="Slots.Monthly" Project="P" ItemName="Report" OnChange="Changed" />
+                </div></section>
+                break;
+
+            case "revisions":
+                <section class="panel"><div class="panel-head"><h2>Revisions to the work plan</h2></div><div class="panel-body">
+                    <SlotEditor Group="Slots.Revisions" Project="P" ItemName="Revision" PersonList="dl-all" OnChange="Changed" />
+                </div></section>
+                break;
+
+            case "comments":
+                <section class="panel"><div class="panel-head"><h2>Comments and updates</h2></div><div class="panel-body">
+                    <SlotEditor Group="Slots.Comments" Project="P" ItemName="Comment" OnChange="Changed" />
+                </div></section>
+                break;
+
+            case "implementation":
+                <section class="panel"><div class="panel-head"><h2>Implementation</h2></div><div class="panel-body">
+                    <div class="form-grid" style="margin-bottom:18px">
+                        <Fld Project="P" Prop="ImplementationStatus" Label="Implementation status" OnChange="Changed" />
+                        <Fld Project="P" Prop="ImplementationPlanApproval" Label="Plan approval" OnChange="Changed" />
+                        <Fld Project="P" Prop="ImplementationAssessmentApproval" Label="Assessment approval" OnChange="Changed" />
+                    </div>
+                    <SlotEditor Group="Slots.Implementation" Project="P" ItemName="Record" OnChange="Changed" />
+                </div></section>
+                break;
+
+            case "files":
+                <section class="panel"><div class="panel-head"><h2>Document links</h2></div><div class="panel-body">
+                    <SlotEditor Group="Slots.Documents" Project="P" ItemName="Document" OnChange="Changed" />
+                </div></section>
+                <div style="height:18px"></div>
+                <section class="panel"><div class="panel-head"><h2>Website images</h2><span class="aside">Links to image files, shown on the project website</span></div><div class="panel-body">
+                    <div class="form-grid" style="margin-bottom:18px">
+                        <Fld Project="P" Prop="imgPrincipalInvest" Label="PI photo link" Kind="SlotKind.Url" OnChange="Changed" />
+                        <Fld Project="P" Prop="imgPrincipalInvestDesc" Label="PI photo caption" OnChange="Changed" />
+                        <Fld Project="P" Prop="imgProjChair" Label="SAC chair photo link" Kind="SlotKind.Url" OnChange="Changed" />
+                        <Fld Project="P" Prop="imgProjChairDesc" Label="SAC chair photo caption" OnChange="Changed" />
+                    </div>
+                    <SlotEditor Group="Slots.Images" Project="P" ItemName="Image" OnChange="Changed" />
+                </div></section>
+                break;
+        }
+
+    </div>
+</div>
+
+        <div class="savebar">
+    <div class="msg">
+        @if (Saving)
+        {
+            <span>Saving…</span>
+        }
+        else if (Dirty)
+        {
+            <span><b>Unsaved changes.</b> @(ShowErrors && Errors.Count > 0 ? $"{Errors.Count} to fix." : "")</span>
+        }
+        else
+        {
+            <span>All changes saved.</span>
+        }
+    </div>
+    <a class="btn" href="@(IsNew ? "/projects" : $"/projects/{Id}")" @onclick="Leave" @onclick:preventDefault="true">Close</a>
+    <button type="button" class="btn primary" disabled="@(Saving || !Dirty)" @onclick="Save">@(IsNew ? "Create project" : "Save changes")</button>
+</div>
+
+@code {
+    [Parameter] public int? Id { get; set; }
+    [SupplyParameterFromQuery(Name = "section")] public string? SectionQuery { get; set; }
+    [CascadingParameter] private Task<AuthenticationState> AuthState { get; set; } = default!;
+
+    private ProjReport? P;
+    private string _snapshot = "";
+    private bool IsNew => Id is null;
+    private bool Missing, Denied, Saving, ShowErrors;
+    private string Section = "info";
+    private string Code => P is null ? "" : $"{P.ProjType} {P.ProjNumber}".Trim();
+    private ProjectMetrics Metrics = default!;
+    private Dictionary<string, string> Errors = [];
+    private List<string> PiNames = [], SacNames = [], FhwaNames = [], AllNames = [];
+    private List<RptsUser> PeopleList = [];
+    private List<DateTime> QuarterChoices = [];
+
+    private record Sec(string Key, string Title, int? Count);
+    private List<Sec> Sections => P is null ? [] :
+    [
+        new("info", "Project information", null),
+        new("people", "People", null),
+        new("about", "Description and objectives", Slots.Objectives.Count(P)),
+        new("funding", "Accounts and funding", Slots.Accounts.Count(P) + Slots.FundingStrips.Count(P)),
+        new("budget", "Budget", Slots.Budget.Count(P)),
+        new("tasks", "Tasks", Slots.Tasks.Count(P)),
+        new("milestones", "Milestones", Slots.Milestones.Count(P)),
+        new("qpr", "Quarterly progress", null),
+        new("revisions", "Work plan revisions", Slots.Revisions.Count(P)),
+        new("comments", "Comments", Slots.Comments.Count(P)),
+        new("implementation", "Implementation", Slots.Implementation.Count(P)),
+        new("files", "Documents and images", Slots.Documents.Count(P) + Slots.Images.Count(P)),
+    ];
+
+    private bool Dirty => P is not null && System.Text.Json.JsonSerializer.Serialize(P) != _snapshot;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        var user = (await AuthState).User;
+        if (IsNew)
+        {
+            if (!CurrentUser.CanCreate(user)) { Denied = true; return; }
+            P = new ProjReport
+            {
+                CurrentStatus = "Pending", ProjEntity = "KTC", FinalReportFlag = "No",
+                UKAcct1Active = false, UKAcct2Active = false, ProjFunding1Active = false, ProjFunding2Active = false,
+            };
+            if (CurrentUser.PersonName(user) is { } me && user.IsInRole(RptsRoles.PI)) P.NamePI = me;
+        }
+        else
+        {
+            P = await Store.GetAsync(Id!.Value);
+            if (P is null) { Missing = true; return; }
+            if (!CurrentUser.CanEdit(user, P)) { Denied = true; P = null; return; }
+        }
+        _snapshot = System.Text.Json.JsonSerializer.Serialize(P);
+        if (!string.IsNullOrEmpty(SectionQuery)) Section = SectionQuery;
+
+        PeopleList = await People.ListAsync();
+        string N(RptsUser u) => u.Name ?? $"{u.FirstName} {u.LastName}".Trim();
+        PiNames = PeopleList.Where(u => u.Roles == RptsRoles.PI).Select(N).Distinct().OrderBy(x => x).ToList();
+        SacNames = PeopleList.Where(u => u.Roles == RptsRoles.SAC).Select(N).Distinct().OrderBy(x => x).ToList();
+        FhwaNames = PeopleList.Where(u => u.Roles == RptsRoles.FHWA).Select(N).Distinct().OrderBy(x => x).ToList();
+        AllNames = PeopleList.Select(N).Distinct().OrderBy(x => x).ToList();
+
+        var last = Parse.LastCompletedQuarterEnd(DateTime.Today);
+        QuarterChoices = Enumerable.Range(-1, 8).Select(i => new DateTime(last.Year, last.Month, 1).AddMonths(-3 * i).AddMonths(1).AddDays(-1)).ToList();
+        if (Parse.Date(P.QtrEnding) is { } cur && !QuarterChoices.Contains(cur)) QuarterChoices.Add(cur);
+        QuarterChoices = QuarterChoices.OrderByDescending(d => d).ToList();
+
+        Recalc();
+    }
+
+    private void Recalc()
+    {
+        if (P is null) return;
+        Metrics = ProjectMetrics.For(P);
+        Errors = Validate(P);
+    }
+
+    private Task Changed()
+    {
+        Recalc();
+        return Task.CompletedTask;
+    }
+
+    // Fill email addresses from the people list when a name is picked (the MVC form did this in JavaScript).
+    private Task PeopleChanged()
+    {
+        if (P is null) return Task.CompletedTask;
+        string? Email(string? name) => PeopleList.FirstOrDefault(u => u.Name == name)?.Email;
+        if (Email(P.NamePI) is { } a) P.NamePIemail = a;
+        if (Email(P.NameSACchair) is { } b) P.NameSACemail = b;
+        if (Email(P.FHWAName) is { } c) P.NameFHWAemail = c;
+        return Changed();
+    }
+
+    private Task SetQuarter(string? v)
+    {
+        P!.QtrEnding = string.IsNullOrWhiteSpace(v) ? null : v;
+        return Changed();
+    }
+
+    private string? Err(string key) => ShowErrors && Errors.TryGetValue(key, out var e) ? e : null;
+    private string? SlotErr(int index, string field) =>
+        ShowErrors && Errors.TryGetValue($"{field}:{index}", out var e) ? e : null;
+
+    private bool SectionHasError(string section) => Errors.Keys.Any(k => SectionOf(k) == section);
+    private static string SectionOf(string key) => key switch
+    {
+        "ProjType" or "ProjNumber" or "ProjName" or "CurrentStatus" or "StartDate" or "SchEndDate" or "ActualEndDate" => "info",
+        _ when key.StartsWith("fy:") || key.StartsWith("budgeted:") || key.StartsWith("spent:") => "budget",
+        _ when key.StartsWith("pct:") || key.StartsWith("effort:") || key.StartsWith("due:") => "tasks",
+        _ => "info",
+    };
+
+    /// <summary>The rules the MVC model enforced with attributes, plus a few date checks.</summary>
+    private static Dictionary<string, string> Validate(ProjReport p)
+    {
+        var e = new Dictionary<string, string>();
+        if (string.IsNullOrWhiteSpace(p.ProjType)) e["ProjType"] = "Choose a project type.";
+        if (string.IsNullOrWhiteSpace(p.ProjNumber)) e["ProjNumber"] = "Enter the project number.";
+        if (string.IsNullOrWhiteSpace(p.ProjName)) e["ProjName"] = "Enter the project name.";
+        if (string.IsNullOrWhiteSpace(p.CurrentStatus)) e["CurrentStatus"] = "Choose the current status.";
+        var start = Parse.Date(p.StartDate);
+        var end = Parse.Date(p.SchEndDate);
+        var actual = Parse.Date(p.ActualEndDate);
+        if (start is null) e["StartDate"] = "Enter a start date for this project.";
+        if (end is null) e["SchEndDate"] = "Enter the scheduled end date.";
+        else if (start is { } s && end < s) e["SchEndDate"] = "Scheduled end date cannot be before the start date.";
+        if (actual is { } a && start is { } s2 && a < s2) e["ActualEndDate"] = "Actual end date cannot be before the start date.";
+
+        foreach (var (prop, max) in ProjReportMeta.MaxLength)
+        {
+            var v = typeof(ProjReport).GetProperty(prop)?.GetValue(p) as string;
+            if (v is not null && v.Length > max) e[prop] = $"{ProjReportMeta.Label(prop)}: maximum length is {max} characters.";
+        }
+
+        foreach (var r in Slots.Budget.Rows(p))
+        {
+            var fy = r["fy"];
+            var hasMoney = !string.IsNullOrWhiteSpace(r["budgeted"]) || !string.IsNullOrWhiteSpace(r["spent"]);
+            if (hasMoney && string.IsNullOrWhiteSpace(fy)) e[$"fy:{r.Index}"] = $"Fiscal year {r.Index}: enter the year.";
+            else if (!string.IsNullOrWhiteSpace(fy) && (!int.TryParse(fy, out var y) || y < 2010 || y > 2050))
+                e[$"fy:{r.Index}"] = "Fiscal year must be between 2010 and 2050.";
+            foreach (var k in new[] { "budgeted", "spent" })
+                if (!string.IsNullOrWhiteSpace(r[k]) && Parse.MoneyOrNull(r[k]) is null or < 0)
+                    e[$"{k}:{r.Index}"] = "Enter a dollar amount only.";
+        }
+        foreach (var r in Slots.Tasks.Rows(p))
+        {
+            foreach (var k in new[] { "pct", "effort" })
+            {
+                var v = r[k];
+                if (!string.IsNullOrWhiteSpace(v) && (!double.TryParse(v, out var d) || d < 0 || d > 100))
+                    e[$"{k}:{r.Index}"] = $"Task {r.Index}: percentages must be 0 to 100.";
+            }
+            if (Parse.Date(r["start"]) is { } ts && Parse.Date(r["due"]) is { } td && td < ts)
+                e[$"due:{r.Index}"] = $"Task {r.Index}: completion date is before the start date.";
+        }
+        return e;
+    }
+
+    private async Task Go(string key)
+    {
+        Section = key;
+        await JS.InvokeVoidAsync("rpts.scrollTop");
+    }
+
+    private async Task Save()
+    {
+        if (P is null) return;
+        Recalc();
+        ShowErrors = true;
+        if (Errors.Count > 0)
+        {
+            Section = SectionOf(Errors.Keys.First());
+            Toasts.Show("Some fields need attention before saving.", error: true);
+            return;
+        }
+        Saving = true;
+        try
+        {
+            Slots.CompactAll(P);
+            // Same derived fields the MVC edit form wrote back.
+            var m = ProjectMetrics.For(P);
+            P.PTBTotalBudgeted = m.TotalBudget.ToString("C", System.Globalization.CultureInfo.GetCultureInfo("en-US"));
+            P.PTBTotalExpended = m.TotalSpent.ToString("C", System.Globalization.CultureInfo.GetCultureInfo("en-US"));
+            P.TotalEfforttasks = m.TotalEffort.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            P.DateLastChanged = DateTime.Now.ToString("MM/dd/yyyy HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture);
+
+            if (IsNew)
+            {
+                var id = await Store.AddAsync(P);
+                Portfolio.Invalidate();
+                _snapshot = System.Text.Json.JsonSerializer.Serialize(P);
+                _leaving = true;
+                Toasts.Show($"Created {Code}");
+                Nav.NavigateTo($"/projects/{id}");
+                return;
+            }
+            await Store.UpdateAsync(P);
+            Portfolio.Invalidate();
+            _snapshot = System.Text.Json.JsonSerializer.Serialize(P);
+            ShowErrors = false;
+            Recalc();
+            Toasts.Show($"Saved {Code}");
+        }
+        catch (Exception ex)
+        {
+            Toasts.Show("Could not save: " + ex.GetBaseException().Message, error: true);
+        }
+        finally
+        {
+            Saving = false;
+        }
+    }
+
+    public static string Changed(string? v) =>
+        DateTime.TryParse(v, System.Globalization.CultureInfo.GetCultureInfo("en-US"), System.Globalization.DateTimeStyles.None, out var d)
+            ? (d.TimeOfDay == TimeSpan.Zero ? d.ToString("MMMM d, yyyy") : d.ToString("MMMM d, yyyy 'at' h:mm tt"))
+            : string.IsNullOrWhiteSpace(v) ? "unknown" : v;
+
+    private bool _leaving, AskLeave;
+    private string? _pendingTarget;
+
+    private void BeforeNavigate(LocationChangingContext ctx)
+    {
+        if (_leaving || !Dirty) return;
+        ctx.PreventNavigation();
+        _pendingTarget = ctx.TargetLocation;
+        AskLeave = true;
+    }
+
+    private Task ConfirmLeave()
+    {
+        _leaving = true;
+        AskLeave = false;
+        Nav.NavigateTo(_pendingTarget ?? (IsNew ? "/projects" : $"/projects/{Id}"));
+        return Task.CompletedTask;
+    }
+
+    private void Leave() => Nav.NavigateTo(IsNew ? "/projects" : $"/projects/{Id}");
+}

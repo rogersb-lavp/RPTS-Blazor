@@ -1,0 +1,9 @@
+bin/
+obj/
+.vs/
+*.user
+*.suo
+*.db
+appsettings.*.local.json
+# Local preview only: framework script copied in for builds that cannot restore NuGet.
+src/RPTS.Web/wwwroot/_framework/

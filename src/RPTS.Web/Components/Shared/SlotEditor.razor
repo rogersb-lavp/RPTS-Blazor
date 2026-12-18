@@ -1,0 +1,86 @@
+@* Edit one numbered group (tasks 1–10, budget years 1–7, …) as a list of rows. *@
+<div class="slot-list">
+    @foreach (var r in Visible)
+    {
+        var row = r;
+        <div class="slot" @key="row.Index">
+            <div class="slot-head">
+                <span class="idx">@(ItemName) @row.Index</span>
+                <span class="grow"></span>
+                @if (row.Index > 1)
+                {
+                    <button type="button" class="btn ghost sm" title="Move up" aria-label="@($"Move {ItemName} {row.Index} up")" @onclick="() => MoveUp(row.Index)"><Icon Name="up" Size="15" /></button>
+                }
+                <button type="button" class="btn ghost sm" aria-label="@($"Remove {ItemName} {row.Index}")" @onclick="() => Remove(row.Index)"><Icon Name="x" Size="15" /> Remove</button>
+            </div>
+            <div class="form-grid">
+                @foreach (var f in Group.Fields)
+                {
+                    if (!f.Exists(row.Index)) continue;
+                    <Fld Project="Project" Prop="@f.Column(row.Index)" Label="@f.Label" Kind="@(f.Kind == SlotKind.Person ? SlotKind.Text : f.Kind)"
+                         List="@(f.Kind == SlotKind.Person ? PersonList : null)" Wide="@(f.Kind == SlotKind.LongText)" Rows="2"
+                         Error="@(Errors?.Invoke(row.Index, f.Key))" OnChange="Changed" />
+                }
+            </div>
+        </div>
+    }
+    @if (Visible.Count == 0)
+    {
+        <div class="muted" style="padding:6px 2px">None yet.</div>
+    }
+    <div class="slot-add">
+        @if (Visible.Count < Group.Capacity)
+        {
+            <button type="button" class="btn sm" @onclick="Add"><Icon Name="plus" Size="15" /> Add @ItemName.ToLowerInvariant()</button>
+            <span>@Visible.Count of @Group.Capacity used</span>
+        }
+        else
+        {
+            <span>All @Group.Capacity places are used. The RPTS database holds at most @Group.Capacity.</span>
+        }
+    </div>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public SlotGroup Group { get; set; } = default!;
+    [Parameter, EditorRequired] public ProjReport Project { get; set; } = default!;
+    [Parameter] public string ItemName { get; set; } = "Item";
+    [Parameter] public string? PersonList { get; set; }
+    [Parameter] public Func<int, string, string?>? Errors { get; set; }
+    [Parameter] public EventCallback OnChange { get; set; }
+
+    // Rows that hold data, plus rows the user has just added (still empty).
+    private readonly HashSet<int> _added = [];
+    private List<SlotRow> Visible => Group.AllRows(Project).Where(r => !r.IsEmpty || _added.Contains(r.Index)).ToList();
+
+    private async Task Add()
+    {
+        var free = Group.AllRows(Project).FirstOrDefault(r => r.IsEmpty && !_added.Contains(r.Index));
+        if (free is null) return;
+        // Keep rows contiguous: pack existing rows first so the new one lands right after them.
+        if (_added.Count == 0) Group.Compact(Project);
+        free = Group.AllRows(Project).FirstOrDefault(r => r.IsEmpty && !_added.Contains(r.Index));
+        if (free is not null) _added.Add(free.Index);
+        await Changed();
+    }
+
+    private async Task Remove(int index)
+    {
+        Group.RemoveAt(Project, index);
+        // Shift the "just added" markers up with the rows.
+        var shifted = _added.Where(i => i != index).Select(i => i > index ? i - 1 : i).ToList();
+        _added.Clear();
+        foreach (var i in shifted) _added.Add(i);
+        await Changed();
+    }
+
+    private async Task MoveUp(int index)
+    {
+        Group.MoveUp(Project, index);
+        if (_added.Remove(index)) _added.Add(index - 1);
+        else if (_added.Remove(index - 1)) _added.Add(index);
+        await Changed();
+    }
+
+    private Task Changed() => OnChange.InvokeAsync();
+}

@@ -1,0 +1,5 @@
+<span class="health @Value.Css()" title="@Title"><i></i>@Value.Label()</span>
+@code {
+    [Parameter] public Health Value { get; set; }
+    [Parameter] public string? Title { get; set; }
+}

@@ -1,0 +1,38 @@
+@page "/about"
+@inject Microsoft.Extensions.Options.IOptions<RptsOptions> Options
+
+<PageTitle>About · RPTS</PageTitle>
+
+<div class="page-head">
+    <div class="titles">
+        <h1>About RPTS</h1>
+        <p>The Research Project Tracking System is how the Kentucky Transportation Center keeps the record of each research project it carries out for the Kentucky Transportation Cabinet.</p>
+    </div>
+</div>
+
+<div class="grid cols-12">
+    <section class="panel span-7">
+        <div class="panel-head"><h2>What you can do here</h2></div>
+        <div class="panel-body">
+            <dl class="facts" style="grid-template-columns:max-content 1fr">
+                <dt>Principal investigators</dt>
+                <dd style="font-weight:500">Keep your projects' tasks, budget and milestones current, and file the quarterly progress report each quarter. RPTS turns it into the Word report KYTC expects.</dd>
+                <dt>SAC chairs and KYTC</dt>
+                <dd style="font-weight:500">See where each project stands: time used, work done and money spent, side by side.</dd>
+                <dt>Administrators</dt>
+                <dd style="font-weight:500">Add projects and people, and download the executive summary of quarterly reports.</dd>
+            </dl>
+        </div>
+    </section>
+    <section class="panel span-5">
+        <div class="panel-head"><h2>How progress is measured</h2></div>
+        <div class="panel-body">
+            <p><b>Time used</b> is how far the calendar has moved from the start date to the scheduled end date.</p>
+            <p><b>Work done</b> adds up each task's share of total effort multiplied by its percent complete.</p>
+            <p><b>Funds used</b> is money expended divided by money budgeted, across every fiscal year.</p>
+            <p style="margin:0">A project is <b>at risk</b> when a task is behind schedule or work trails time by more than 25 points.</p>
+        </div>
+    </section>
+</div>
+
+<p class="muted" style="margin-top:22px">Questions or problems: <a href="mailto:@Options.Value.ContactEmail?subject=RPTS%20question">@Options.Value.ContactEmail</a>. RPTS version @typeof(About).Assembly.GetName().Version?.ToString(3).</p>

@@ -1,0 +1,457 @@
+@page "/projects/{Id:int}"
+@inject Portfolio Portfolio
+@inject IProjectStore Store
+@inject IReportService Reports
+@inject NavigationManager Nav
+@inject Toasts Toasts
+
+<PageTitle>@(Item is null ? "Project" : $"{Item.Code} · RPTS")</PageTitle>
+
+@if (Missing)
+{
+    <div class="panel"><div class="empty"><h3>That project was not found</h3><p>It may have been deleted. <a href="/projects">Back to projects</a></p></div></div>
+    return;
+}
+@if (Item is null)
+{
+    <p class="muted">Loading…</p>
+    return;
+}
+
+@{
+    var p = Item.Project;
+    var m = Item.Metrics;
+}
+
+<div class="crumbs"><a href="/projects">Projects</a> / @Item.Code</div>
+
+<div class="proj-head">
+    <div>
+        <div class="proj-code">
+            <span class="shield">@Item.Code</span>
+            <HealthBadge Value="m.Health" />
+            @if (Item.IsTest)
+            {
+                <span class="tag warn">Test project</span>
+            }
+        </div>
+        <h1 class="proj-title">@Item.Name</h1>
+        <div class="people">
+            <div><span>PI</span> <b>@Or(p.NamePI)</b></div>
+            @if (!string.IsNullOrWhiteSpace(p.CoPI) || !string.IsNullOrWhiteSpace(p.CoPI2))
+            {
+                <div><span>Co-PI</span> <b>@string.Join(", ", new[] { p.CoPI, p.CoPI2 }.Where(x => !string.IsNullOrWhiteSpace(x)))</b></div>
+            }
+            <div><span>SAC chair</span> <b>@Or(p.NameSACchair)</b></div>
+            @if (!string.IsNullOrWhiteSpace(p.CoChair))
+            {
+                <div><span>Co-chair</span> <b>@p.CoChair</b></div>
+            }
+            @if (!string.IsNullOrWhiteSpace(p.FHWAName))
+            {
+                <div><span>FHWA</span> <b>@p.FHWAName</b></div>
+            }
+        </div>
+    </div>
+    <div class="actions" style="display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end">
+        @if (CanEdit)
+        {
+            <a class="btn primary" href="/projects/@Id/edit"><Icon Name="edit" /> Edit project</a>
+        }
+        <a class="btn" href="/projects/@Id/site"><Icon Name="globe" /> Project website</a>
+        @if (CanDelete)
+        {
+            <button class="btn danger icon" title="Delete project" aria-label="Delete project" @onclick="() => ConfirmDelete = true"><Icon Name="trash" /></button>
+        }
+    </div>
+</div>
+
+<div class="tabs" role="tablist">
+    @foreach (var t in TabList)
+    {
+        <button role="tab" aria-selected="@(Tab == t.Key)" class="@(Tab == t.Key ? "on" : "")" @onclick="() => Tab = t.Key">
+            @t.Title
+            @if (t.Count > 0)
+            {
+                <span class="n">@t.Count</span>
+            }
+        </button>
+    }
+</div>
+
+@switch (Tab)
+{
+    case "overview":
+        @foreach (var w in Warnings)
+        {
+            <div class="notice warn"><b>@w.Title</b> @w.Text</div>
+        }
+        <div class="dials">
+            <Dial Value="m.TimeElapsedPct" Label="Time used" Color="var(--asphalt)"
+                  Sub="@(m.ScheduledEnd is null ? "No end date" : m.PastCompletion ? $"Ended {m.ScheduledEnd:MMM d, yyyy}" : m.DaysRemaining is { } d ? $"{d} days left" : "")" />
+            <Dial Value="m.WorkPct" Label="Work done" Color="@(m.Health is Health.AtRisk ? "var(--orange)" : "var(--sign)")"
+                  Sub="@($"{m.TasksDone} of {m.TaskCount} tasks complete")" />
+            <Dial Value="m.FundsPct" Label="Funds used" Color="var(--blue)"
+                  Sub="@($"{Parse.Currency(m.TotalSpent)} of {Parse.Currency(m.TotalBudget)}")" />
+        </div>
+        <div style="height:18px"></div>
+        <div class="grid cols-12">
+            <section class="panel span-7">
+                <div class="panel-head"><h2>About this project</h2></div>
+                <div class="panel-body">
+                    @if (!string.IsNullOrWhiteSpace(p.txtProjectDescr))
+                    {
+                        <p class="prose">@p.txtProjectDescr</p>
+                    }
+                    else
+                    {
+                        <p class="muted">No description yet.</p>
+                    }
+                    @if (!string.IsNullOrWhiteSpace(p.txtBackgrProbStatement))
+                    {
+                        <h3 style="margin:18px 0 6px">Background and problem statement</h3>
+                        <p class="prose">@p.txtBackgrProbStatement</p>
+                    }
+                    @{ var objs = Slots.Objectives.Rows(p); }
+                    @if (objs.Count > 0)
+                    {
+                        <h3 style="margin:18px 0 6px">Objectives</h3>
+                        <ol style="margin:0;padding-left:20px">
+                            @foreach (var o in objs)
+                            {
+                                <li style="margin-bottom:4px">@o["text"]</li>
+                            }
+                        </ol>
+                    }
+                </div>
+            </section>
+            <section class="panel span-5">
+                <div class="panel-head"><h2>Key facts</h2></div>
+                <div class="panel-body">
+                    <dl class="facts">
+                        <dt>Type</dt><dd>@Or(p.ProjType == "Other" ? p.ProjTypeOther ?? "Other" : p.ProjType)</dd>
+                        <dt>Entity</dt><dd>@Or(p.ProjEntity == "Other" ? p.ProjEntityOther ?? "Other" : p.ProjEntity)</dd>
+                        <dt>Program area</dt><dd>@Or(p.programCategory)</dd>
+                        <dt>Status</dt><dd>@Or(p.CurrentStatus)</dd>
+                        <dt>Start</dt><dd>@D(p.StartDate)</dd>
+                        <dt>Scheduled end</dt><dd>@D(p.SchEndDate)</dd>
+                        <dt>Actual end</dt><dd>@D(p.ActualEndDate)</dd>
+                        <dt>Date approved</dt><dd>@D(p.DateApproved)</dd>
+                        <dt>Work plan approved</dt><dd>@(string.IsNullOrWhiteSpace(p.PIWorkPlanAprby1) ? "—" : $"{p.PIWorkPlanAprby1}, {D(p.PIDateApproved1)}")</dd>
+                        <dt>Matching funds</dt><dd>@Or(p.ProjMatch)@(Parse.IsYes(p.ProjMatch) && !string.IsNullOrWhiteSpace(p.MatchComment1) ? $" — {p.MatchComment1}" : "")</dd>
+                        <dt>Last changed</dt><dd>@ProjectEdit.Changed(p.DateLastChanged)</dd>
+                    </dl>
+                </div>
+            </section>
+        </div>
+        break;
+
+    case "schedule":
+        <section class="panel">
+            <div class="panel-head">
+                <h2>Schedule</h2>
+                <span class="aside">Bars fill as tasks progress; diamonds are milestones</span>
+            </div>
+            <div class="panel-body"><Gantt Project="p" /></div>
+        </section>
+        <div style="height:18px"></div>
+        <section class="panel" style="padding:4px 0">
+            <div class="panel-head" style="padding-bottom:6px">
+                <h2>Tasks</h2>
+                <span class="aside @(m.EffortMismatch ? "" : "")" style="@(m.EffortMismatch ? "color:var(--orange);font-weight:700" : "")">Effort totals @m.TotalEffort.ToString("0")%@(m.EffortMismatch ? ", should be 100%" : "")</span>
+            </div>
+            <div class="table-wrap">
+                <table class="data">
+                    <thead><tr><th>#</th><th>Task</th><th>Scheduled</th><th class="right">Effort</th><th class="right">Complete</th><th>Status</th></tr></thead>
+                    <tbody>
+                        @foreach (var t in Slots.Tasks.Rows(p))
+                        {
+                            var pct = Parse.Number(t["pct"]);
+                            var due = Parse.Date(t["due"]);
+                            var behind = pct < 100 && (Parse.IsYes(t["behind"]) || (due is { } dd && dd < DateTime.Today));
+                            <tr>
+                                <td class="muted">@t.Index</td>
+                                <td class="name">@t["name"]
+                                    @if (!string.IsNullOrWhiteSpace(t["comments"]))
+                                    {
+                                        <div class="muted" style="font-weight:500;font-size:13px">@t["comments"]</div>
+                                    }
+                                </td>
+                                <td class="num" style="white-space:nowrap">@D(t["start"]) – @D(t["due"])</td>
+                                <td class="right num">@(string.IsNullOrWhiteSpace(t["effort"]) ? "—" : t["effort"] + "%")</td>
+                                <td class="right num" style="min-width:120px">
+                                    <div class="road" style="min-width:0"><div class="work" style="width:@Math.Clamp(pct, 0, 100).ToString(System.Globalization.CultureInfo.InvariantCulture)%"></div></div>
+                                    <div style="font-size:12px;margin-top:3px">@pct.ToString("0")%</div>
+                                </td>
+                                <td>
+                                    @if (pct >= 100)
+                                    {
+                                        <span class="health done"><i></i>Done @D(t["done"])</span>
+                                    }
+                                    else if (behind)
+                                    {
+                                        <span class="health risk"><i></i>Behind</span>
+                                    }
+                                    else
+                                    {
+                                        <span class="health ok"><i></i>On schedule</span>
+                                    }
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </section>
+        <div style="height:18px"></div>
+        <SlotTable Group="Slots.Milestones" Project="p" Title="Milestones and deliverables" />
+        break;
+
+    case "budget":
+        <div class="grid cols-12">
+            <section class="panel span-7">
+                <div class="panel-head"><h2>Budget by fiscal year</h2><span class="aside">Bar is budgeted; inner line is expended</span></div>
+                <div class="panel-body">
+                    @{ var years = Slots.Budget.Rows(p); var max = years.Select(y => Parse.Money(y["budgeted"])).DefaultIfEmpty(1).Max(); }
+                    @if (years.Count == 0)
+                    {
+                        <div class="empty">No budget entered.</div>
+                    }
+                    <div class="hbars">
+                        @foreach (var y in years)
+                        {
+                            var b = Parse.Money(y["budgeted"]); var s = Parse.Money(y["spent"]);
+                            <div class="hbar">
+                                <div class="t">FY @y["fy"]</div>
+                                <div class="track">
+                                    <div class="b" style="width:@W(b, max);opacity:.28"></div>
+                                    <div class="b2" style="width:@W(s, max)"></div>
+                                </div>
+                                <div class="v num">@Parse.Currency(s) of @Parse.Currency(b)</div>
+                            </div>
+                        }
+                    </div>
+                </div>
+            </section>
+            <section class="panel span-5">
+                <div class="panel-head"><h2>Totals</h2></div>
+                <div class="panel-body">
+                    <dl class="facts">
+                        <dt>Total budget</dt><dd class="num">@Parse.Currency(m.TotalBudget)</dd>
+                        <dt>Expended</dt><dd class="num">@Parse.Currency(m.TotalSpent) (@m.FundsPct.ToString("0")%)</dd>
+                        <dt>Remaining</dt><dd class="num">@Parse.Currency(m.Remaining)</dd>
+                        <dt>Billed last quarter</dt><dd class="num">@(Parse.MoneyOrNull(p.BilledthisQtr) is { } bq ? Parse.Currency(bq) : "—")</dd>
+                        <dt>Work vs funds</dt><dd class="num" style="color:@(m.WorkVsFunds < -10 ? "var(--orange)" : "inherit")">@m.WorkVsFunds.ToString("+0;-0;0") points</dd>
+                    </dl>
+                </div>
+            </section>
+        </div>
+        <div style="height:18px"></div>
+        <div class="grid cols-2">
+            <SlotTable Group="Slots.Accounts" Project="p" Title="UK account numbers" />
+            <SlotTable Group="Slots.FundingStrips" Project="p" Title="Funding strips" />
+        </div>
+        break;
+
+    case "qpr":
+        <div class="grid cols-12">
+            <section class="panel span-8">
+                <div class="panel-head"><h2>Quarterly progress report</h2></div>
+                <div class="panel-body">
+                    @if (QprCurrent)
+                    {
+                        <div class="notice good">This project has reported for the quarter ending @LastQuarter.ToString("MMMM d, yyyy").</div>
+                    }
+                    else if (m.IsActive)
+                    {
+                        <div class="notice warn">The last report is for @(Parse.Date(p.QtrEnding)?.ToString("MMMM d, yyyy") ?? "no quarter"). The quarter ending @LastQuarter.ToString("MMMM d, yyyy") has not been reported.</div>
+                    }
+                    <dl class="facts" style="margin-bottom:18px">
+                        <dt>Quarter ending</dt><dd>@D(p.QtrEnding)</dd>
+                        <dt>Billed this quarter</dt><dd class="num">@(Parse.MoneyOrNull(p.BilledthisQtr) is { } bq2 ? Parse.Currency(bq2) : "—")</dd>
+                        <dt>Final report</dt><dd>@Or(p.FinalReportFlag)</dd>
+                    </dl>
+                    <h3 style="margin-bottom:6px">Work accomplished this quarter</h3>
+                    <p class="prose">@Or(p.WorkAccomplishedandProblsEnc)</p>
+                    <h3 style="margin:16px 0 6px">Problems encountered and tasks behind schedule</h3>
+                    <p class="prose">@Or(p.ExplforTasksBehindSch)</p>
+                </div>
+            </section>
+            <section class="panel span-4">
+                <div class="panel-head"><h2>Documents</h2></div>
+                <div class="panel-body" style="display:flex;flex-direction:column;gap:10px">
+                    <p class="muted" style="margin:0">Generated from the project record with the KTC Word templates.</p>
+                    @if (Reports.IsAvailable)
+                    {
+                        <a class="btn primary" href="/files/qpr/@Id" download><Icon Name="word" /> Quarterly report (.docx)</a>
+                        <a class="btn" href="/files/workplan/@Id" download><Icon Name="word" /> Work plan (.docx)</a>
+                        @if (Parse.Date(p.QtrEnding) is null)
+                        {
+                            <div class="notice warn" style="margin:0">Add a quarter-ending date before creating the quarterly report.</div>
+                        }
+                    }
+                    else
+                    {
+                        <div class="notice info" style="margin:0">Word reports are not part of this preview build.</div>
+                    }
+                    @if (CanEdit)
+                    {
+                        <a class="btn ghost" href="/projects/@Id/edit?section=qpr"><Icon Name="edit" /> Update this quarter</a>
+                    }
+                </div>
+            </section>
+        </div>
+        @if (Slots.Monthly.Count(p) > 0)
+        {
+            <div style="height:18px"></div>
+            <SlotTable Group="Slots.Monthly" Project="p" Title="Monthly reports" />
+        }
+        break;
+
+    case "plan":
+        <SlotTable Group="Slots.Revisions" Project="p" Title="Revisions to the work plan" />
+        <div style="height:18px"></div>
+        <SlotTable Group="Slots.Implementation" Project="p" Title="Implementation record" />
+        @if (!string.IsNullOrWhiteSpace(p.ImplementationStatus) || !string.IsNullOrWhiteSpace(p.ImplementationPlanApproval) || !string.IsNullOrWhiteSpace(p.ImplementationAssessmentApproval))
+        {
+            <div style="height:18px"></div>
+            <section class="panel"><div class="panel-body">
+                <dl class="facts">
+                    <dt>Implementation status</dt><dd>@Or(p.ImplementationStatus)</dd>
+                    <dt>Plan approval</dt><dd>@Or(p.ImplementationPlanApproval)</dd>
+                    <dt>Assessment approval</dt><dd>@Or(p.ImplementationAssessmentApproval)</dd>
+                </dl>
+            </div></section>
+        }
+        break;
+
+    case "comments":
+        <section class="panel flush">
+            <div class="panel-head"><h2>Comments and updates</h2></div>
+            <div class="panel-body">
+                @{ var cs = Slots.Comments.Rows(p).OrderByDescending(c => Parse.Date(c["date"]) ?? DateTime.MinValue).ToList(); }
+                @if (cs.Count == 0)
+                {
+                    <div class="empty">No comments yet.</div>
+                }
+                <ul class="list">
+                    @foreach (var c in cs)
+                    {
+                        var cd = Parse.Date(c["date"]);
+                        <li>
+                            <div class="when"><b>@(cd?.Day.ToString() ?? "—")</b><span>@cd?.ToString("MMM yyyy")</span></div>
+                            <div class="what"><div style="font-size:14.5px;color:var(--ink)" class="prose">@c["text"]</div></div>
+                        </li>
+                    }
+                </ul>
+            </div>
+        </section>
+        break;
+
+    case "files":
+        <section class="panel flush">
+            <div class="panel-head"><h2>Document links</h2></div>
+            <div class="panel-body">
+                @{ var docs = Slots.Documents.Rows(p); }
+                @if (docs.Count == 0)
+                {
+                    <div class="empty">No documents linked.</div>
+                }
+                <ul class="list">
+                    @foreach (var doc in docs)
+                    {
+                        <li>
+                            <Icon Name="link" />
+                            <div class="what">
+                                <a href="@SafeUrl(doc["url"])" target="_blank" rel="noopener">@(string.IsNullOrWhiteSpace(doc["desc"]) ? doc["url"] : doc["desc"])</a>
+                                <div>@doc["url"]</div>
+                            </div>
+                        </li>
+                    }
+                </ul>
+            </div>
+        </section>
+        var imgs = Slots.Images.Rows(p);
+        @if (imgs.Count > 0)
+        {
+            <div style="height:18px"></div>
+            <section class="panel">
+                <div class="panel-head"><h2>Website images</h2></div>
+                <div class="panel-body">
+                    <div class="gallery">
+                        @foreach (var img in imgs)
+                        {
+                            <figure><img src="@SafeUrl(img["url"])" alt="@img["desc"]" loading="lazy" /><figcaption>@img["desc"]</figcaption></figure>
+                        }
+                    </div>
+                </div>
+            </section>
+        }
+        break;
+}
+
+<ConfirmDialog @bind-Open="ConfirmDelete" Title="@($"Delete {Item.Code}?")" ConfirmText="Delete project" Danger="true" OnConfirm="Delete">
+    <p>This permanently removes “@Item.Name” and all of its tasks, budget and report data from RPTS. It cannot be undone.</p>
+</ConfirmDialog>
+
+@code {
+    [Parameter] public int Id { get; set; }
+    [SupplyParameterFromQuery(Name = "tab")] public string? TabQuery { get; set; }
+    [CascadingParameter] private Task<AuthenticationState> AuthState { get; set; } = default!;
+
+    private ProjectItem? Item;
+    private bool Missing, CanEdit, CanDelete, ConfirmDelete, QprCurrent;
+    private string Tab = "overview";
+    private DateTime LastQuarter = Parse.LastCompletedQuarterEnd(DateTime.Today);
+    private record TabDef(string Key, string Title, int Count);
+    private List<TabDef> TabList = [];
+    private record Warning(string Title, string Text);
+    private List<Warning> Warnings = [];
+
+    protected override async Task OnParametersSetAsync()
+    {
+        Item = await Portfolio.GetAsync(Id);
+        Missing = Item is null;
+        if (Item is null) return;
+        if (!string.IsNullOrEmpty(TabQuery)) Tab = TabQuery;
+        var user = (await AuthState).User;
+        CanEdit = CurrentUser.CanEdit(user, Item.Project);
+        CanDelete = CurrentUser.CanDelete(user);
+        var p = Item.Project;
+        var m = Item.Metrics;
+        QprCurrent = Parse.Date(p.QtrEnding) is { } q && q >= LastQuarter;
+
+        TabList =
+        [
+            new("overview", "Overview", 0),
+            new("schedule", "Schedule", Slots.Tasks.Count(p) + Slots.Milestones.Count(p)),
+            new("budget", "Budget", Slots.Budget.Count(p)),
+            new("qpr", "Quarterly report", 0),
+            new("plan", "Revisions and implementation", Slots.Revisions.Count(p) + Slots.Implementation.Count(p)),
+            new("comments", "Comments", Slots.Comments.Count(p)),
+            new("files", "Documents and images", Slots.Documents.Count(p) + Slots.Images.Count(p)),
+        ];
+
+        Warnings = [];
+        if (m.PastCompletion)
+            Warnings.Add(new("Past its scheduled end.", $"The project was scheduled to end {m.ScheduledEnd:MMMM d, yyyy} and is still marked {p.CurrentStatus}. Record an actual end date, a time extension, or change the status."));
+        if (m.EffortMismatch)
+            Warnings.Add(new("Task effort doesn't add up.", $"The tasks' share of total effort adds to {m.TotalEffort:0}%. It should be 100% for % work done to be right."));
+        if (m.IsActive && !QprCurrent)
+            Warnings.Add(new("Quarterly report missing.", $"No progress report yet for the quarter ending {LastQuarter:MMMM d, yyyy}."));
+    }
+
+    private async Task Delete()
+    {
+        await Store.DeleteAsync(Id);
+        Portfolio.Invalidate();
+        Toasts.Show($"Deleted {Item!.Code}");
+        Nav.NavigateTo("/projects");
+    }
+
+    private static string Or(string? v) => string.IsNullOrWhiteSpace(v) ? "—" : v;
+    private static string D(string? v) => Parse.Date(v)?.ToString("MMM d, yyyy") ?? (string.IsNullOrWhiteSpace(v) ? "—" : v);
+    private static string W(decimal v, decimal max) => (max <= 0 ? 0 : Math.Clamp((double)(v / max) * 100, 0, 100)).ToString("0.#", System.Globalization.CultureInfo.InvariantCulture) + "%";
+    public static string SafeUrl(string? u) =>
+        u is not null && (u.StartsWith("http://", StringComparison.OrdinalIgnoreCase) || u.StartsWith("https://", StringComparison.OrdinalIgnoreCase) || u.StartsWith("/")) ? u : "#";
+}

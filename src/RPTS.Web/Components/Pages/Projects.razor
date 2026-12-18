@@ -1,0 +1,180 @@
+@page "/projects"
+@inject Portfolio Portfolio
+@inject NavigationManager Nav
+@inject IJSRuntime JS
+
+<PageTitle>Projects · RPTS</PageTitle>
+
+<div class="page-head">
+    <div class="titles">
+        <h1>Projects</h1>
+        <p>@Filtered.Count of @Items.Count projects shown.</p>
+    </div>
+    <div class="actions">
+        <button class="btn" @onclick="ExportCsv"><Icon Name="download" /> Export this list</button>
+        @if (CanCreate)
+        {
+            <a class="btn primary" href="/projects/new"><Icon Name="plus" /> New project</a>
+        }
+    </div>
+</div>
+
+<div class="toolbar">
+    <div class="grow input-wrap">
+        <span class="prefix"><Icon Name="search" Size="15" /></span>
+        <input class="input" placeholder="Search by number, name, PI or SAC chair" @bind="Q" @bind:event="oninput" @bind:after="Changed" aria-label="Search projects" />
+    </div>
+    <div class="seg" role="group" aria-label="Status">
+        @foreach (var s in new[] { "Active", "Pending", "Completed", "All" })
+        {
+            <button class="@(Status == s ? "on" : "")" @onclick="() => SetStatus(s)">@s<span class="count">@CountFor(s)</span></button>
+        }
+    </div>
+    <select class="input" style="width:auto" @bind="Pi" @bind:after="Changed" aria-label="Principal investigator">
+        <option value="">Any PI</option>
+        @foreach (var p in Pis)
+        {
+            <option value="@p">@p</option>
+        }
+    </select>
+    <select class="input" style="width:auto" @bind="Sac" @bind:after="Changed" aria-label="SAC chair">
+        <option value="">Any SAC chair</option>
+        @foreach (var p in Sacs)
+        {
+            <option value="@p">@p</option>
+        }
+    </select>
+</div>
+
+<div class="toolbar">
+    <div class="chips" role="group" aria-label="Project type">
+        @foreach (var t in Types)
+        {
+            <button class="chip @(Type == t ? "on" : "")" @onclick="() => ToggleType(t)">@t</button>
+        }
+    </div>
+    <div class="grow"></div>
+    <select class="input" style="width:auto" @bind="HealthFilter" @bind:after="Changed" aria-label="Health">
+        <option value="">Any health</option>
+        <option value="attention">Needs attention</option>
+        @foreach (var h in new[] { Health.OnTrack, Health.Watch, Health.AtRisk, Health.Overdue, Health.NotStarted })
+        {
+            <option value="@h">@h.Label()</option>
+        }
+    </select>
+    <label class="check"><input type="checkbox" @bind="HideTests" @bind:after="Changed" /> Hide test projects</label>
+    <div class="seg" role="group" aria-label="Layout">
+        <button class="@(Cards ? "" : "on")" @onclick="() => { Cards = false; }" aria-label="Table"><Icon Name="rows" Size="16" /></button>
+        <button class="@(Cards ? "on" : "")" @onclick="() => { Cards = true; }" aria-label="Cards"><Icon Name="grid" Size="16" /></button>
+    </div>
+</div>
+
+@if (Filtered.Count == 0)
+{
+    <div class="panel"><div class="empty">
+        <h3>No projects match these filters</h3>
+        <p>Clear the search or choose a different status.</p>
+        <button class="btn" @onclick="Clear">Clear filters</button>
+    </div></div>
+}
+else if (Cards)
+{
+    <div class="grid" style="grid-template-columns:repeat(auto-fill,minmax(300px,1fr))">
+        @foreach (var i in ProjectTable.Sort(Filtered, SortKey, SortDesc))
+        {
+            var m = i.Metrics;
+            <a class="panel" href="/projects/@i.Id" style="text-decoration:none;color:inherit;display:flex;flex-direction:column;gap:12px;padding:16px 18px">
+                <div style="display:flex;justify-content:space-between;gap:8px;align-items:center">
+                    <span class="tag">@i.Code</span>
+                    <HealthBadge Value="m.Health" />
+                </div>
+                <div style="font-weight:700;line-height:1.3;min-height:2.6em">@i.Name</div>
+                <Road Work="m.WorkPct" Time="m.TimeElapsedPct" Health="m.Health" />
+                <div style="display:flex;justify-content:space-between;font-size:13px" class="muted">
+                    <span>@(string.IsNullOrEmpty(i.PI) ? "No PI listed" : i.PI)</span>
+                    <span class="num">@(m.ScheduledEnd?.ToString("MMM yyyy") ?? "")</span>
+                </div>
+            </a>
+        }
+    </div>
+}
+else
+{
+    <div class="panel" style="padding:4px 0">
+        <ProjectTable Items="Filtered" Sortable="true" SortKey="@SortKey" SortDesc="SortDesc" OnSort="Sort" />
+    </div>
+}
+
+@code {
+    [CascadingParameter] private Task<AuthenticationState> AuthState { get; set; } = default!;
+    [SupplyParameterFromQuery(Name = "status")] public string? StatusQuery { get; set; }
+    [SupplyParameterFromQuery(Name = "health")] public string? HealthQuery { get; set; }
+    [SupplyParameterFromQuery(Name = "pi")] public string? PiQuery { get; set; }
+
+    private IReadOnlyList<ProjectItem> Items = [];
+    private List<ProjectItem> Filtered = [];
+    private List<string> Types = [], Pis = [], Sacs = [];
+    private string Q = "", Status = "Active", Type = "", Pi = "", Sac = "", HealthFilter = "";
+    private string SortKey = "code";
+    private bool SortDesc, HideTests = true, Cards, CanCreate;
+
+    protected override async Task OnInitializedAsync()
+    {
+        CanCreate = CurrentUser.CanCreate((await AuthState).User);
+        Items = await Portfolio.AllAsync(refresh: true);
+        Types = Items.Select(i => i.Type).Where(t => t.Length > 0).Distinct().OrderBy(t => t).ToList();
+        Pis = Items.Select(i => i.PI).Where(t => t.Length > 0).Distinct().OrderBy(LastName).ToList();
+        Sacs = Items.Select(i => i.Sac).Where(t => t.Length > 0).Distinct().OrderBy(LastName).ToList();
+    }
+
+    protected override void OnParametersSet()
+    {
+        if (!string.IsNullOrEmpty(StatusQuery)) Status = StatusQuery;
+        if (!string.IsNullOrEmpty(HealthQuery)) HealthFilter = HealthQuery;
+        if (!string.IsNullOrEmpty(PiQuery)) Pi = PiQuery;
+        Changed();
+    }
+
+    private static string LastName(string n) => n.Split(' ', StringSplitOptions.RemoveEmptyEntries).LastOrDefault() ?? n;
+
+    private IEnumerable<ProjectItem> Base => HideTests ? Items.Where(i => !i.IsTest) : Items;
+
+    private int CountFor(string s) => s == "All" ? Base.Count() : Base.Count(i => i.Status.Equals(s, StringComparison.OrdinalIgnoreCase));
+
+    private void Changed()
+    {
+        IEnumerable<ProjectItem> r = Base;
+        if (Status != "All") r = r.Where(i => i.Status.Equals(Status, StringComparison.OrdinalIgnoreCase));
+        if (Type.Length > 0) r = r.Where(i => i.Type == Type);
+        if (Pi.Length > 0) r = r.Where(i => i.PI == Pi || i.Project.CoPI == Pi || i.Project.CoPI2 == Pi);
+        if (Sac.Length > 0) r = r.Where(i => i.Sac == Sac);
+        if (HealthFilter == "attention") r = r.Where(i => i.Metrics.Health is Health.Overdue or Health.AtRisk or Health.Watch);
+        else if (Enum.TryParse<Health>(HealthFilter, out var h)) r = r.Where(i => i.Metrics.Health == h);
+        var q = Q.Trim();
+        if (q.Length > 0)
+            r = r.Where(i => i.Code.Contains(q, StringComparison.OrdinalIgnoreCase) || i.Name.Contains(q, StringComparison.OrdinalIgnoreCase)
+                             || i.PI.Contains(q, StringComparison.OrdinalIgnoreCase) || i.Sac.Contains(q, StringComparison.OrdinalIgnoreCase)
+                             || (i.Project.CoPI ?? "").Contains(q, StringComparison.OrdinalIgnoreCase));
+        Filtered = ProjectTable.Sort(r, SortKey, SortDesc).ToList();
+    }
+
+    private void SetStatus(string s) { Status = s; Changed(); }
+    private void ToggleType(string t) { Type = Type == t ? "" : t; Changed(); }
+    private void Sort((string Key, bool Desc) s) { SortKey = s.Key; SortDesc = s.Desc; Changed(); }
+    private void Clear() { Q = Type = Pi = Sac = HealthFilter = ""; Status = "All"; Changed(); }
+
+    private async Task ExportCsv()
+    {
+        static string C(string? v) => "\"" + (v ?? "").Replace("\"", "\"\"") + "\"";
+        var sb = new System.Text.StringBuilder();
+        sb.AppendLine("Type,Number,Name,Status,Health,PI,SAC chair,Start,Scheduled end,Budget,Expended,% time,% work,% funds,Tasks behind");
+        foreach (var i in Filtered)
+        {
+            var m = i.Metrics;
+            sb.AppendLine(string.Join(",", C(i.Type), C(i.Number), C(i.Name), C(i.Status), C(m.Health.Label()), C(i.PI), C(i.Sac),
+                C(Parse.DateText(m.Start)), C(Parse.DateText(m.ScheduledEnd)), m.TotalBudget, m.TotalSpent,
+                m.TimeElapsedPct, m.WorkPct, m.FundsPct, m.TasksBehind));
+        }
+        await JS.InvokeVoidAsync("rpts.download", $"RPTS projects {DateTime.Today:yyyy-MM-dd}.csv", "text/csv", sb.ToString());
+    }
+}

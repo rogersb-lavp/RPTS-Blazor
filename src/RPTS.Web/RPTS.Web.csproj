@@ -1,0 +1,30 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RootNamespace>RPTS.Web</RootNamespace>
+    <BlazorDisableThrowNavigationException>true</BlazorDisableThrowNavigationException>
+    <UserSecretsId>rpts-blazor-7c1e0b52</UserSecretsId>
+  </PropertyGroup>
+
+  <!--
+    Normal builds (Visual Studio) include the SQL Server, LinkBlue and report code in RPTS.Infrastructure.
+    "dotnet build -p:RptsOffline=true" builds only the user interface with the demo data,
+    for machines that cannot reach NuGet.
+  -->
+  <PropertyGroup Condition="'$(RptsOffline)' != 'true'">
+    <DefineConstants>$(DefineConstants);RPTS_FULL</DefineConstants>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\RPTS.Core\RPTS.Core.csproj" />
+    <ProjectReference Include="..\RPTS.Infrastructure\RPTS.Infrastructure.csproj" Condition="'$(RptsOffline)' != 'true'" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Update="Templates\*.docx" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+
+</Project>

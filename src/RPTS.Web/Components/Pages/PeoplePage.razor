@@ -1,0 +1,201 @@
+@page "/people"
+@attribute [Authorize(Roles = "Admin")]
+@inject IPeopleStore Store
+@inject Portfolio Portfolio
+@inject Toasts Toasts
+@inject IAccountAdmin Accounts
+
+<PageTitle>People · RPTS</PageTitle>
+
+<div class="page-head">
+    <div class="titles">
+        <h1>People</h1>
+        <p>Principal investigators, SAC chairs and FHWA contacts who can be named on projects. A PI can edit the projects that list their display name.</p>
+    </div>
+    <div class="actions">
+        <button class="btn primary" @onclick="New"><Icon Name="plus" /> Add person</button>
+    </div>
+</div>
+
+<div class="toolbar">
+    <div class="grow input-wrap">
+        <span class="prefix"><Icon Name="search" Size="15" /></span>
+        <input class="input" placeholder="Search by name, email or LinkBlue ID" @bind="Q" @bind:event="oninput" aria-label="Search people" />
+    </div>
+    <div class="seg" role="group" aria-label="Role">
+        @foreach (var r in new[] { "All", "PI", "SAC", "FHWA" })
+        {
+            <button class="@(Role == r ? "on" : "")" @onclick="() => Role = r">@r<span class="count">@(r == "All" ? List.Count : List.Count(u => u.Roles == r))</span></button>
+        }
+    </div>
+</div>
+
+<div class="panel" style="padding:4px 0">
+    <div class="table-wrap">
+        <table class="data">
+            <thead><tr><th>Name</th><th>Role</th><th>Email</th><th>LinkBlue ID</th><th class="right">Projects</th><th></th></tr></thead>
+            <tbody>
+                @foreach (var u in Shown)
+                {
+                    <tr>
+                        <td class="name">@(u.Name ?? $"{u.FirstName} {u.LastName}")
+                            @if (!string.IsNullOrWhiteSpace(u.Permissions)) { <div class="muted" style="font-weight:500;font-size:13px">RPTS access: @u.Permissions</div> }
+                        </td>
+                        <td><span class="tag light">@u.Roles</span></td>
+                        <td>@if (!string.IsNullOrWhiteSpace(u.Email)) { <a href="mailto:@u.Email">@u.Email</a> }</td>
+                        <td class="muted">@u.LinkBlueID</td>
+                        <td class="right num">@if (ProjectCount(u) is var n && n > 0) { <a href="/projects?status=All&pi=@Uri.EscapeDataString(u.Name ?? "")">@n</a> } else { <span class="muted">0</span> }</td>
+                        <td class="right"><button class="btn sm" @onclick="() => Edit(u)"><Icon Name="edit" Size="15" /> Edit</button></td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+        @if (Shown.Count == 0)
+        {
+            <div class="empty">No one matches.</div>
+        }
+    </div>
+</div>
+
+@if (Editing is not null)
+{
+    <div class="scrim" @onclick="() => Editing = null">
+        <div class="dialog" style="width:min(640px,calc(100vw - 32px))" role="dialog" aria-modal="true" aria-labelledby="p-title" @onclick:stopPropagation="true">
+            <h2 id="p-title">@(Editing.ID == 0 ? "Add person" : $"Edit {Editing.Name}")</h2>
+            @if (Error is not null)
+            {
+                <div class="notice error">@Error</div>
+            }
+            <div class="form-grid" style="grid-template-columns:repeat(2,minmax(0,1fr));margin-top:12px">
+                <div class="field"><label>First name *</label><input class="input" @bind="Editing.FirstName" /></div>
+                <div class="field"><label>Last name *</label><input class="input" @bind="Editing.LastName" /></div>
+                <div class="field"><label>Display name *</label><input class="input" @bind="Editing.Name" placeholder="@($"{Editing.FirstName} {Editing.LastName}")" /><span class="hint">Shown on projects. Must match exactly for a PI to edit their projects.</span></div>
+                <div class="field"><label>Role *</label>
+                    <select class="input" @bind="Editing.Roles">
+                        <option value="">— Select —</option>
+                        <option value="PI">PI (principal investigator)</option>
+                        <option value="SAC">SAC (study advisory committee chair)</option>
+                        <option value="FHWA">FHWA representative</option>
+                    </select>
+                </div>
+                <div class="field"><label>Email *</label><input class="input" type="email" @bind="Editing.Email" /></div>
+                <div class="field"><label>LinkBlue ID *</label><input class="input" @bind="Editing.LinkBlueID" /><span class="hint">Or the RPTS account email for people outside UK.</span></div>
+                <div class="field"><label>RPTS access *</label>
+                    <select class="input" @bind="Editing.Permissions">
+                        <option value="">— Select —</option>
+                        <option value="User">User: edits own projects</option>
+                        <option value="SuperUser">SuperUser: edits all projects</option>
+                        <option value="Admin">Admin: everything, including people and reports</option>
+                    </select>
+                </div>
+                <div class="field"><label>@(Editing.ID == 0 ? "Password for RPTS-account sign-in" : "New password (leave blank to keep)")</label>
+                    <input class="input" type="password" autocomplete="new-password" @bind="NewPassword" />
+                    <span class="hint">Only for people without a LinkBlue ID. At least 6 characters.</span>
+                </div>
+                <div class="field"><label>Photo link</label><input class="input" type="url" @bind="Editing.ImageLinks" /></div>
+                <div class="field"><label>Photo caption</label><input class="input" @bind="Editing.TextPhoto" /></div>
+                <div class="field wide" style="grid-column:1/-1"><label>Notes</label><input class="input" @bind="Editing.ExtraInfo1" /></div>
+            </div>
+            <div class="actions">
+                @if (Editing.ID != 0)
+                {
+                    <button class="btn danger" style="margin-right:auto" @onclick="() => ConfirmDelete = true"><Icon Name="trash" /> Remove</button>
+                }
+                <button class="btn" @onclick="() => Editing = null">Cancel</button>
+                <button class="btn primary" @onclick="Save">@(Editing.ID == 0 ? "Add person" : "Save changes")</button>
+            </div>
+        </div>
+    </div>
+}
+
+<ConfirmDialog @bind-Open="ConfirmDelete" Title="@($"Remove {Editing?.Name}?")" ConfirmText="Remove person" Danger="true" OnConfirm="Delete">
+    <p>They will no longer appear in the people lists. Projects that already name them keep the name.</p>
+</ConfirmDialog>
+
+@code {
+    private List<RptsUser> List = [];
+    private IReadOnlyList<ProjectItem> Projects = [];
+    private string Q = "", Role = "All";
+    private RptsUser? Editing;
+    private string? Error;
+    private string? NewPassword;
+    private bool ConfirmDelete;
+
+    private List<RptsUser> Shown => List
+        .Where(u => Role == "All" || u.Roles == Role)
+        .Where(u => Q.Length == 0 || $"{u.Name} {u.FirstName} {u.LastName} {u.Email} {u.LinkBlueID}".Contains(Q.Trim(), StringComparison.OrdinalIgnoreCase))
+        .ToList();
+
+    protected override async Task OnInitializedAsync()
+    {
+        List = await Store.ListAsync();
+        Projects = await Portfolio.AllAsync();
+    }
+
+    private int ProjectCount(RptsUser u) => string.IsNullOrWhiteSpace(u.Name) ? 0 :
+        Projects.Count(p => p.PI == u.Name || p.Sac == u.Name || p.Project.CoPI == u.Name || p.Project.CoPI2 == u.Name || p.Project.FHWAName == u.Name);
+
+    private void New() { Error = null; NewPassword = null; Editing = new RptsUser { Permissions = "User" }; }
+
+    private async Task Edit(RptsUser u)
+    {
+        Error = null;
+        NewPassword = null;
+        Editing = new RptsUser
+        {
+            ID = u.ID, FirstName = u.FirstName, LastName = u.LastName, Name = u.Name, Email = u.Email, LinkBlueID = u.LinkBlueID,
+            Roles = u.Roles, Permissions = u.Permissions, ImageLinks = u.ImageLinks, TextPhoto = u.TextPhoto, ExtraInfo1 = u.ExtraInfo1,
+        };
+        // As in the MVC Manage Users page, the access level is the role on the person's sign-in account.
+        if (!string.IsNullOrWhiteSpace(u.Email) && await Accounts.GetRoleAsync(u.Email) is { } role) Editing.Permissions = role;
+    }
+
+    private async Task Save()
+    {
+        var e = Editing!;
+        if (string.IsNullOrWhiteSpace(e.Name)) e.Name = $"{e.FirstName} {e.LastName}".Trim();
+        // These columns are required (non-null) in the people table.
+        if (new[] { e.FirstName, e.LastName, e.Name, e.Email, e.LinkBlueID, e.Roles, e.Permissions }.Any(string.IsNullOrWhiteSpace))
+        {
+            Error = "Fill in every field marked with *.";
+            return;
+        }
+        if (!string.IsNullOrEmpty(NewPassword) && NewPassword.Length < 6)
+        {
+            Error = "The password must be at least 6 characters.";
+            return;
+        }
+        try
+        {
+            await Accounts.SetAccessAsync(e.Email!.Trim(), e.Permissions!, NewPassword);
+            if (e.ID == 0)
+            {
+                // Legacy column that held passwords in plain text. Passwords are now only stored hashed (AspNetUsers).
+                e.rptsPassword = "(set)";
+                await Store.AddAsync(e);
+                Toasts.Show($"Added {e.Name}");
+            }
+            else
+            {
+                await Store.UpdateAsync(e);
+                Toasts.Show($"Saved {e.Name}");
+            }
+            Editing = null;
+            List = await Store.ListAsync();
+        }
+        catch (Exception ex)
+        {
+            Error = "Could not save: " + ex.GetBaseException().Message;
+        }
+    }
+
+    private async Task Delete()
+    {
+        var e = Editing!;
+        await Store.DeleteAsync(e.ID);
+        ConfirmDelete = false;
+        Editing = null;
+        Toasts.Show($"Removed {e.Name}");
+        List = await Store.ListAsync();
+    }
+}

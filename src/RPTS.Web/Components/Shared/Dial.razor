@@ -1,0 +1,35 @@
+<div class="dial panel">
+    <svg width="64" height="64" viewBox="0 0 64 64" role="img" aria-label="@($"{Label}: {Value:0}%")">
+        <circle cx="32" cy="32" r="@R" fill="none" stroke="var(--slate-tint)" stroke-width="8" />
+        <circle cx="32" cy="32" r="@R" fill="none" stroke="@Color" stroke-width="8" stroke-linecap="butt"
+                stroke-dasharray="@Dash" transform="rotate(-90 32 32)" />
+        @if (Value > 100)
+        {
+            <circle cx="32" cy="32" r="@(R - 8)" fill="none" stroke="@Color" stroke-width="2" stroke-dasharray="2 3" />
+        }
+    </svg>
+    <div>
+        <div class="v num">@Value.ToString("0")%</div>
+        <div class="l">@Label</div>
+        @if (!string.IsNullOrEmpty(Sub))
+        {
+            <div class="muted" style="font-size:12.5px">@Sub</div>
+        }
+    </div>
+</div>
+@code {
+    [Parameter] public double Value { get; set; }
+    [Parameter] public string Label { get; set; } = "";
+    [Parameter] public string? Sub { get; set; }
+    [Parameter] public string Color { get; set; } = "var(--sign)";
+    private const double R = 26;
+    private string Dash
+    {
+        get
+        {
+            var c = 2 * Math.PI * R;
+            var f = Math.Clamp(Value, 0, 100) / 100 * c;
+            return string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{f:0.##} {c:0.##}");
+        }
+    }
+}

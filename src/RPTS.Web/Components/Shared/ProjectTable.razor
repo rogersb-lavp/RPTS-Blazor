@@ -1,0 +1,134 @@
+@inject NavigationManager Nav
+
+<div class="table-wrap">
+    <table class="data @(Compact ? "compact" : "")">
+        <thead>
+            <tr>
+                <th>@Head("code", "Project")</th>
+                <th>@Head("name", "Name")</th>
+                <th>@Head("health", "Health")</th>
+                <th class="hide-sm" style="min-width:150px">@Head("work", "Work done vs time used")</th>
+                @if (!Compact)
+                {
+                    <th class="right hide-sm">@Head("budget", "Budget")</th>
+                }
+                @if (!Compact)
+                {
+                    <th class="hide-sm">@Head("end", "Scheduled end")</th>
+                }
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var i in Sorted)
+            {
+                var m = i.Metrics;
+                <tr class="link" @onclick="() => Open(i)">
+                    <td class="code">@i.Code</td>
+                    <td class="name">
+                        <a href="/projects/@i.Id" @onclick:stopPropagation="true">@i.Name</a>
+                        <div class="muted" style="font-weight:500;font-size:13px">
+                            @if (ShowReason)
+                            {
+                                @Reason(i)
+                            }
+                            else
+                            {
+                                @(string.IsNullOrEmpty(i.PI) ? "No PI listed" : i.PI)
+                                @if (!string.IsNullOrEmpty(i.Sac))
+                                {
+                                    <span>, SAC chair @i.Sac</span>
+                                }
+                            }
+                        </div>
+                    </td>
+                    <td><HealthBadge Value="m.Health" /></td>
+                    <td class="hide-sm">
+                        @if (m.TaskCount > 0 || m.TimeElapsedPct > 0)
+                        {
+                            <Road Work="m.WorkPct" Time="m.TimeElapsedPct" Health="m.Health" />
+                            <div class="muted num" style="font-size:12px;margin-top:4px">Work @m.WorkPct.ToString("0")%, time @Math.Min(m.TimeElapsedPct, 999).ToString("0")%</div>
+                        }
+                        else
+                        {
+                            <span class="muted">No schedule</span>
+                        }
+                    </td>
+                    @if (!Compact)
+                    {
+                        <td class="right num hide-sm">
+                            @Parse.CurrencyShort(m.TotalBudget)
+                            <div class="muted" style="font-size:12px">@(m.TotalBudget > 0 ? $"{m.FundsPct:0}% spent" : "")</div>
+                        </td>
+                    }
+                    @if (!Compact)
+                    {
+                        <td class="num hide-sm @(m.PastCompletion ? "" : "muted")" style="@(m.PastCompletion ? "color:var(--red);font-weight:700" : "")">
+                            @(m.ScheduledEnd?.ToString("MMM d, yyyy") ?? "—")
+                        </td>
+                    }
+                </tr>
+            }
+        </tbody>
+    </table>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public IReadOnlyList<ProjectItem> Items { get; set; } = [];
+    [Parameter] public bool Compact { get; set; }
+    [Parameter] public bool ShowReason { get; set; }
+    [Parameter] public bool Sortable { get; set; }
+    [Parameter] public string SortKey { get; set; } = "";
+    [Parameter] public bool SortDesc { get; set; }
+    [Parameter] public EventCallback<(string Key, bool Desc)> OnSort { get; set; }
+
+    private IEnumerable<ProjectItem> Sorted => !Sortable || string.IsNullOrEmpty(SortKey) ? Items : Sort(Items, SortKey, SortDesc);
+
+    public static IEnumerable<ProjectItem> Sort(IEnumerable<ProjectItem> items, string key, bool desc)
+    {
+        IOrderedEnumerable<ProjectItem> o = key switch
+        {
+            "name" => items.OrderBy(i => i.Name, StringComparer.OrdinalIgnoreCase),
+            "health" => items.OrderBy(i => HealthRank(i.Metrics.Health)),
+            "work" => items.OrderBy(i => i.Metrics.WorkPct - i.Metrics.TimeElapsedPct),
+            "budget" => items.OrderBy(i => i.Metrics.TotalBudget),
+            "end" => items.OrderBy(i => i.Metrics.ScheduledEnd ?? DateTime.MaxValue),
+            "pi" => items.OrderBy(i => i.PI),
+            _ => items.OrderBy(i => i.Type).ThenBy(i => i.Number, NaturalComparer.Instance),
+        };
+        return desc ? o.Reverse() : o;
+    }
+
+    private static int HealthRank(Health h) => h switch
+    {
+        Health.Overdue => 0, Health.AtRisk => 1, Health.Watch => 2, Health.OnTrack => 3,
+        Health.NotStarted => 4, Health.Pending => 5, _ => 6,
+    };
+
+    private RenderFragment Head(string key, string text) => __builder =>
+    {
+        if (!Sortable)
+        {
+            @text
+            return;
+        }
+        <button @onclick="() => OnSort.InvokeAsync((key, SortKey == key && !SortDesc))" aria-sort="@(SortKey == key ? (SortDesc ? "descending" : "ascending") : "none")">
+            @text
+            @if (SortKey == key)
+            {
+                <span class="arrow">@(SortDesc ? "▼" : "▲")</span>
+            }
+        </button>
+    };
+
+    private static string Reason(ProjectItem i)
+    {
+        var m = i.Metrics;
+        if (m.PastCompletion) return $"Scheduled to end {m.ScheduledEnd:MMM d, yyyy}, {m.DaysPastSchedule} days ago";
+        var parts = new List<string>();
+        if (m.TasksBehind > 0) parts.Add(m.TasksBehind == 1 ? "1 task behind schedule" : $"{m.TasksBehind} tasks behind schedule");
+        if (m.WorkPct + 10 < m.TimeElapsedPct) parts.Add($"work {m.WorkPct:0}% with {m.TimeElapsedPct:0}% of time used");
+        return parts.Count > 0 ? string.Join("; ", parts) : i.PI;
+    }
+
+    private void Open(ProjectItem i) => Nav.NavigateTo($"/projects/{i.Id}");
+}

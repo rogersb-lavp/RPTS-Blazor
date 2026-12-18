@@ -1,0 +1,105 @@
+@inherits LayoutComponentBase
+@implements IDisposable
+@inject IJSRuntime JS
+@inject NavigationManager Nav
+@inject Microsoft.Extensions.Options.IOptions<RptsOptions> Options
+
+<div class="shell @(NavOpen ? "nav-open" : "")">
+    <aside class="rail" aria-label="Main navigation">
+        <a class="brand" href="/">
+            <div class="brand-mark"><span>KTC</span></div>
+            <div>
+                <div class="brand-name">RPTS</div>
+                <div class="brand-sub">Research Project<br />Tracking System</div>
+            </div>
+        </a>
+        <nav class="nav" @onclick="() => NavOpen = false">
+            <NavLink href="/" Match="NavLinkMatch.All"><Icon Name="dashboard" /> Dashboard</NavLink>
+            <NavLink href="/projects"><Icon Name="projects" /> Projects</NavLink>
+            <NavLink href="/reports"><Icon Name="reports" /> Reports</NavLink>
+            <AuthorizeView Roles="Admin">
+                <NavLink href="/people"><Icon Name="people" /> People</NavLink>
+            </AuthorizeView>
+            <div class="nav-group">Help</div>
+            <NavLink href="/about"><Icon Name="info" /> About RPTS</NavLink>
+            <a href="mailto:@Options.Value.ContactEmail?subject=RPTS%20question"><Icon Name="mail" /> Contact us</a>
+        </nav>
+        <AuthorizeView>
+            <div class="rail-foot">
+                <div class="who">@CurrentUser.DisplayName(context.User)</div>
+                <div class="roles">@string.Join(", ", context.User.FindAll(ClaimTypes.Role).Select(r => r.Value).Distinct())</div>
+                <form method="post" action="/account/logout" data-enhance="false">
+                    <AntiforgeryToken />
+                    <button type="submit">Sign out</button>
+                </form>
+            </div>
+        </AuthorizeView>
+    </aside>
+
+    <div class="main">
+        @if (Options.Value.ShowDemoBanner)
+        {
+            <div class="demo-banner"><div>Demo data — these projects and people are invented. Set Rpts:DataMode to SqlServer to use the live database.</div></div>
+        }
+        <header class="topbar">
+            <button class="btn ghost icon menu-btn" aria-label="Open menu" @onclick="() => NavOpen = !NavOpen"><Icon Name="menu" /></button>
+            <button class="search-trigger" @onclick="() => PaletteOpen = true">
+                <Icon Name="search" /> Find a project <kbd>Ctrl K</kbd>
+            </button>
+            <div class="spacer"></div>
+            <button class="btn ghost icon" aria-label="@(Dark ? "Use light theme" : "Use dark theme")" title="@(Dark ? "Light theme" : "Dark theme")" @onclick="ToggleTheme">
+                <Icon Name="@(Dark ? "sun" : "moon")" />
+            </button>
+        </header>
+        <main class="page">
+            @Body
+        </main>
+    </div>
+</div>
+
+<CommandPalette @bind-Open="PaletteOpen" />
+<Toaster />
+
+<div id="blazor-error-ui" data-nosnippet>
+    Something went wrong on this page.
+    <a href="." class="reload">Reload</a>
+    <span class="dismiss">✕</span>
+</div>
+
+@code {
+    private bool NavOpen;
+    private bool PaletteOpen;
+    private bool Dark;
+    private DotNetObjectReference<MainLayout>? _self;
+
+    protected override void OnInitialized() => Nav.LocationChanged += OnNav;
+    private void OnNav(object? s, Microsoft.AspNetCore.Components.Routing.LocationChangedEventArgs e) { NavOpen = false; }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+        _self = DotNetObjectReference.Create(this);
+        await JS.InvokeVoidAsync("rpts.hookPalette", _self);
+        Dark = await JS.InvokeAsync<string>("rpts.theme") == "dark";
+        StateHasChanged();
+    }
+
+    [JSInvokable]
+    public Task OpenPalette()
+    {
+        PaletteOpen = true;
+        return InvokeAsync(StateHasChanged);
+    }
+
+    private async Task ToggleTheme()
+    {
+        Dark = !Dark;
+        await JS.InvokeVoidAsync("rpts.setTheme", Dark ? "dark" : "light");
+    }
+
+    public void Dispose()
+    {
+        Nav.LocationChanged -= OnNav;
+        _self?.Dispose();
+    }
+}

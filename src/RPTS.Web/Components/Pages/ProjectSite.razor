@@ -1,0 +1,111 @@
+@page "/projects/{Id:int}/site"
+@inject Portfolio Portfolio
+
+<PageTitle>@(Item?.Name ?? "Project") · RPTS</PageTitle>
+
+@if (Item is null)
+{
+    <p class="muted">@(Loaded ? "That project was not found." : "Loading…")</p>
+    return;
+}
+@{ var p = Item.Project; var m = Item.Metrics; }
+
+<div class="crumbs"><a href="/projects">Projects</a> / <a href="/projects/@Id">@Item.Code</a> / Website</div>
+
+<header class="site-hero">
+    <div class="proj-code"><span class="shield" style="box-shadow:inset 0 0 0 1.5px #fff">@Item.Code</span></div>
+    <h1>@Item.Name</h1>
+    <div class="meta">
+        <span>Principal investigator <b>@Or(p.NamePI)</b></span>
+        <span>SAC chair <b>@Or(p.NameSACchair)</b></span>
+        <span>@D(p.StartDate) to @D(p.SchEndDate)</span>
+        <span>Budget <b>@Parse.Currency(m.TotalBudget)</b></span>
+    </div>
+</header>
+
+<div style="height:22px"></div>
+
+<div class="dials">
+    <Dial Value="m.TimeElapsedPct" Label="Time elapsed" Color="var(--asphalt)" />
+    <Dial Value="m.WorkPct" Label="Estimate of work accomplished" Color="var(--sign)" />
+    <Dial Value="m.FundsPct" Label="Money spent" Color="var(--blue)" />
+</div>
+
+<div style="height:22px"></div>
+
+<div class="grid cols-12">
+    <section class="panel span-8">
+        <div class="panel-head"><h2>Project description</h2></div>
+        <div class="panel-body">
+            <p class="prose">@Or(string.IsNullOrWhiteSpace(p.txtProjectDescr) ? p.ProjWEBDescription : p.txtProjectDescr)</p>
+            @{ var objs = Slots.Objectives.Rows(p); }
+            @if (objs.Count > 0)
+            {
+                <h3 style="margin:16px 0 6px">Objectives</h3>
+                <ol style="margin:0;padding-left:20px">@foreach (var o in objs) { <li>@o["text"]</li> }</ol>
+            }
+        </div>
+    </section>
+    <section class="panel span-4">
+        <div class="panel-head"><h2>People</h2></div>
+        <div class="panel-body" style="display:flex;flex-direction:column;gap:16px">
+            @foreach (var (role, name, email, img, cap) in PeopleCards(p))
+            {
+                <div style="display:flex;gap:12px;align-items:center">
+                    @if (!string.IsNullOrWhiteSpace(img))
+                    {
+                        <img src="@ProjectDetails.SafeUrl(img)" alt="@cap" style="width:56px;height:56px;border-radius:50%;object-fit:cover;background:var(--slate-tint)" />
+                    }
+                    <div>
+                        <div style="font-weight:700">@name</div>
+                        <div class="muted" style="font-size:13px">@role @if (!string.IsNullOrWhiteSpace(email)) { <a href="mailto:@email">Email</a> }</div>
+                    </div>
+                </div>
+            }
+        </div>
+    </section>
+</div>
+
+<div style="height:22px"></div>
+<section class="panel">
+    <div class="panel-head"><h2>Timeline</h2></div>
+    <div class="panel-body"><Gantt Project="p" /></div>
+</section>
+
+@{ var imgs = Slots.Images.Rows(p); var docs = Slots.Documents.Rows(p); }
+@if (imgs.Count > 0)
+{
+    <div style="height:22px"></div>
+    <section class="panel"><div class="panel-head"><h2>Photos</h2></div><div class="panel-body">
+        <div class="gallery">@foreach (var i in imgs) { <figure><img src="@ProjectDetails.SafeUrl(i["url"])" alt="@i["desc"]" loading="lazy" /><figcaption>@i["desc"]</figcaption></figure> }</div>
+    </div></section>
+}
+@if (docs.Count > 0)
+{
+    <div style="height:22px"></div>
+    <section class="panel flush"><div class="panel-head"><h2>Documents</h2></div><div class="panel-body">
+        <ul class="list">@foreach (var d in docs) { <li><Icon Name="link" /><div class="what"><a href="@ProjectDetails.SafeUrl(d["url"])" target="_blank" rel="noopener">@(d["desc"] ?? d["url"])</a></div></li> }</ul>
+    </div></section>
+}
+
+@code {
+    [Parameter] public int Id { get; set; }
+    private ProjectItem? Item;
+    private bool Loaded;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        Item = await Portfolio.GetAsync(Id);
+        Loaded = true;
+    }
+
+    private static IEnumerable<(string Role, string Name, string? Email, string? Img, string? Caption)> PeopleCards(ProjReport p)
+    {
+        if (!string.IsNullOrWhiteSpace(p.NamePI)) yield return ("Principal investigator", p.NamePI!, p.NamePIemail, p.imgPrincipalInvest, p.imgPrincipalInvestDesc);
+        if (!string.IsNullOrWhiteSpace(p.NameSACchair)) yield return ("Chair, study advisory committee", p.NameSACchair!, p.NameSACemail, p.imgProjChair, p.imgProjChairDesc);
+        if (!string.IsNullOrWhiteSpace(p.FHWAName)) yield return ("FHWA representative", p.FHWAName!, p.NameFHWAemail, null, null);
+    }
+
+    private static string Or(string? v) => string.IsNullOrWhiteSpace(v) ? "—" : v;
+    private static string D(string? v) => Parse.Date(v)?.ToString("MMMM d, yyyy") ?? "—";
+}

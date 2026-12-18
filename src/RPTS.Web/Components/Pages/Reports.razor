@@ -1,0 +1,173 @@
+@page "/reports"
+@inject Portfolio Portfolio
+@inject IReportService ReportService
+
+<PageTitle>Reports · RPTS</PageTitle>
+
+<div class="page-head">
+    <div class="titles">
+        <h1>Reports and deliverables</h1>
+        <p>Check which projects have reported for a quarter, preview the executive summary, and download it for KYTC.</p>
+    </div>
+</div>
+
+<div class="toolbar">
+    <div class="field" style="min-width:240px">
+        <label for="q">Quarter ending</label>
+        <select id="q" class="input" @bind="QuarterText" @bind:after="Recompute">
+            @foreach (var q in Quarters)
+            {
+                <option value="@q.ToString("yyyy-MM-dd")">@q.ToString("MMMM d, yyyy")</option>
+            }
+        </select>
+    </div>
+    <div class="grow"></div>
+    @if (IsAdmin)
+    {
+        @if (ReportService.IsAvailable)
+        {
+            <a class="btn primary" href="/files/executive-summary?date=@QuarterText" download><Icon Name="excel" /> Download executive summary (.xlsx)</a>
+        }
+        else
+        {
+            <span class="muted">Excel download is not part of this preview build.</span>
+        }
+    }
+</div>
+
+<div class="grid cols-12">
+    <section class="panel span-5">
+        <div class="panel-head"><h2>Reporting for this quarter</h2></div>
+        <div class="panel-body">
+            <div class="stack" role="img" aria-label="@($"{Reported.Count} of {ActiveProjects.Count} reported")">
+                <div style="width:@Pct(Reported.Count, ActiveProjects.Count);background:var(--sign)"></div>
+            </div>
+            <div class="legend"><span><b>@Reported.Count</b> of @ActiveProjects.Count active projects have reported</span></div>
+            @if (Missing.Count > 0)
+            {
+                <h3 style="margin:18px 0 8px">Not yet reported</h3>
+                <ul class="list" style="margin:0 -20px">
+                    @foreach (var i in Missing)
+                    {
+                        <li>
+                            <div class="what">
+                                <a href="/projects/@i.Id?tab=qpr">@i.Code</a> <span class="muted">@i.PI</span>
+                                <div>Last report: @(Parse.Date(i.Project.QtrEnding)?.ToString("MMMM d, yyyy") ?? "none")</div>
+                            </div>
+                        </li>
+                    }
+                </ul>
+                @if (MissingEmails.Count > 0)
+                {
+                    <a class="btn" style="margin-top:14px" href="@ReminderLink"><Icon Name="mail" /> Email a reminder to @MissingEmails.Count @(MissingEmails.Count == 1 ? "PI" : "PIs")</a>
+                    <p class="muted" style="font-size:12.5px;margin-top:6px">Opens a draft in your email program with the PIs in Bcc. Nothing is sent until you send it.</p>
+                }
+            }
+        </div>
+    </section>
+
+    <section class="panel span-7">
+        <div class="panel-head"><h2>Executive summary at a glance</h2><span class="aside">@Rows.Count projects included</span></div>
+        <div class="panel-body">
+            @if (!IsAdmin)
+            {
+                <div class="notice info">The executive summary is available to RPTS administrators.</div>
+            }
+            else if (Rows.Count == 0)
+            {
+                <div class="empty">No project has a quarter-ending date within @ExecutiveSummary.IncludeWindowDays days before @Quarter.ToString("MMMM d, yyyy").</div>
+            }
+            else
+            {
+                <div class="stats" style="grid-template-columns:repeat(3,minmax(0,1fr));margin-bottom:16px">
+                    <div class="stat"><div class="v num">@Rows.Count(r => r.PastCompletion)</div><div class="l">Past completion date</div></div>
+                    <div class="stat"><div class="v num">@Rows.Count(r => r.TasksBehind > 0)</div><div class="l">With tasks behind</div></div>
+                    <div class="stat"><div class="v num">@((Rows.Average(r => r.WorkVsTime) * 100).ToString("+0;-0;0"))</div><div class="l">Avg. work vs time (points)</div></div>
+                </div>
+                <p class="muted" style="font-size:13px">Points above zero mean work is ahead of the calendar. The workbook has every column.</p>
+            }
+        </div>
+    </section>
+</div>
+
+@if (IsAdmin && Rows.Count > 0)
+{
+    <div style="height:18px"></div>
+    <section class="panel" style="padding:4px 0">
+        <div class="panel-head" style="padding-bottom:6px"><h2>Executive summary preview</h2><span class="aside">Same figures as the workbook</span></div>
+        <div class="table-wrap">
+            <table class="data compact">
+                <thead>
+                    <tr>
+                        <th>Project</th><th>Name</th><th>PI</th><th>Status</th>
+                        <th class="right">Budget</th><th class="right">Expended</th><th>Past end?</th><th class="right">Tasks behind</th>
+                        <th class="right">% time</th><th class="right">% work</th><th class="right">% funds</th><th class="right">Work vs time</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var r in Rows)
+                    {
+                        <tr>
+                            <td class="code"><a href="/projects/@r.Id">@r.ProjectType @r.ProjectNumber</a></td>
+                            <td class="name" style="min-width:220px">@r.ProjectName</td>
+                            <td>@r.PI</td>
+                            <td>@r.Status</td>
+                            <td class="right num">@Parse.CurrencyShort(r.TotalBudget)</td>
+                            <td class="right num">@Parse.CurrencyShort(r.TotalExpended)</td>
+                            <td>@(r.PastCompletion ? "Yes" : "No")</td>
+                            <td class="right num">@r.TasksBehind</td>
+                            <td class="right num">@P(r.PctTime)</td>
+                            <td class="right num">@P(r.PctWork)</td>
+                            <td class="right num">@P(r.PctFunding)</td>
+                            <td class="right num" style="color:@(r.WorkVsTime < -0.1 ? "var(--orange)" : "inherit");font-weight:700">@((r.WorkVsTime * 100).ToString("+0;-0;0"))</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </section>
+}
+
+@code {
+    [CascadingParameter] private Task<AuthenticationState> AuthState { get; set; } = default!;
+
+    private bool IsAdmin;
+    private IReadOnlyList<ProjectItem> All = [];
+    private List<ProjectItem> ActiveProjects = [], Reported = [], Missing = [];
+    private List<string> MissingEmails = [];
+    private List<ExecSummaryRow> Rows = [];
+    private List<DateTime> Quarters = [];
+    private DateTime Quarter;
+    private string QuarterText = "";
+
+    protected override async Task OnInitializedAsync()
+    {
+        var user = (await AuthState).User;
+        IsAdmin = CurrentUser.CanRunExecutiveSummary(user);
+        All = await Portfolio.AllAsync();
+        var last = Parse.LastCompletedQuarterEnd(DateTime.Today);
+        Quarters = Enumerable.Range(0, 12).Select(i => new DateTime(last.Year, last.Month, 1).AddMonths(-3 * i).AddMonths(1).AddDays(-1)).ToList();
+        Quarter = last;
+        QuarterText = last.ToString("yyyy-MM-dd");
+        Recompute();
+    }
+
+    private void Recompute()
+    {
+        Quarter = DateTime.TryParse(QuarterText, out var d) ? d : Quarter;
+        var real = All.Where(i => !i.IsTest).ToList();
+        ActiveProjects = real.Where(i => i.Metrics.IsActive && (i.Metrics.Start is null || i.Metrics.Start <= Quarter)).ToList();
+        Reported = ActiveProjects.Where(i => Parse.Date(i.Project.QtrEnding) is { } q && q >= Quarter).ToList();
+        Missing = ActiveProjects.Except(Reported).OrderBy(i => i.Code).ToList();
+        MissingEmails = Missing.Select(i => i.Project.NamePIemail).Where(e => !string.IsNullOrWhiteSpace(e) && e.Contains('@')).Select(e => e!.Trim()).Distinct().ToList();
+        Rows = IsAdmin ? ExecutiveSummary.Compute(real.Select(i => i.Project), Quarter) : [];
+    }
+
+    private string ReminderLink =>
+        "mailto:?bcc=" + Uri.EscapeDataString(string.Join(",", MissingEmails)) +
+        "&subject=" + Uri.EscapeDataString($"RPTS quarterly progress report due: quarter ending {Quarter:MMMM d, yyyy}") +
+        "&body=" + Uri.EscapeDataString($"Hello,\n\nRPTS does not yet have a quarterly progress report for the quarter ending {Quarter:MMMM d, yyyy} for your project. Please update the project's Quarterly progress section in RPTS.\n\nThank you.");
+
+    private static string Pct(int a, int b) => (b == 0 ? 0 : a * 100.0 / b).ToString("0.#", System.Globalization.CultureInfo.InvariantCulture) + "%";
+    private static string P(double f) => (f * 100).ToString("0") + "%";
+}

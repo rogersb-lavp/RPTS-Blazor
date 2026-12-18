@@ -1,0 +1,255 @@
+@page "/"
+@inject Portfolio Portfolio
+@inject NavigationManager Nav
+
+<PageTitle>Dashboard · RPTS</PageTitle>
+
+@if (Items is null)
+{
+    <p class="muted">Loading projects…</p>
+    return;
+}
+
+<div class="page-head">
+    <div class="titles">
+        <h1>Research program</h1>
+        <p>As of @Today.ToString("MMMM d, yyyy"). The latest completed quarter ended @QuarterEnd.ToString("MMMM d, yyyy").</p>
+    </div>
+    <div class="actions">
+        <a class="btn" href="/reports"><Icon Name="reports" /> Reports</a>
+        @if (CanCreate)
+        {
+            <a class="btn primary" href="/projects/new"><Icon Name="plus" /> New project</a>
+        }
+    </div>
+</div>
+
+<div class="dms" role="status" aria-label="Quarterly report status">
+    <div class="line small">Quarterly progress reports for the quarter ending @QuarterEnd.ToString("M/d/yy")</div>
+    <div class="line"><span class="@(QprIn == Active.Count ? "ok" : "")">@QprIn of @Active.Count</span> active projects reported</div>
+    <div class="line">
+        @if (PastEnd > 0)
+        {
+            <span class="bad">@PastEnd past end date</span>
+        }
+        else
+        {
+            <span class="ok">None past end date</span>
+        }
+        <span class="gap"></span>@BehindTasks @(BehindTasks == 1 ? "task" : "tasks") behind schedule
+    </div>
+</div>
+
+<div style="height:18px"></div>
+
+<div class="stats">
+    <div class="stat">
+        <div class="v num">@Active.Count</div>
+        <div class="l">Active projects</div>
+        <div class="sub">@Pending pending, @Completed completed</div>
+    </div>
+    <div class="stat">
+        <div class="v num">@Parse.CurrencyShort(Budget)</div>
+        <div class="l">Budget of active projects</div>
+        <div class="sub">@Parse.CurrencyShort(Spent) spent so far</div>
+    </div>
+    <div class="stat">
+        <div class="v num">@(Budget > 0 ? (Spent / Budget * 100).ToString("0") : "0")%</div>
+        <div class="l">Funds used</div>
+        <div class="sub">Work done averages @AvgWork.ToString("0")%</div>
+    </div>
+    <div class="stat">
+        <div class="v num">@EndingSoon.Count</div>
+        <div class="l">End in the next 6 months</div>
+        <div class="sub">@(EndingSoon.FirstOrDefault() is { } f ? $"Next: {f.Code}, {f.Metrics.ScheduledEnd:MMM d}" : "None scheduled")</div>
+    </div>
+</div>
+
+@if (Mine.Count > 0)
+{
+    <div style="height:18px"></div>
+    <section class="panel">
+        <div class="panel-head"><h2>Your projects</h2><span class="aside">Projects where you are PI or Co-PI</span></div>
+        <div class="panel-body" style="padding-top:8px">
+            <ProjectTable Items="Mine" Compact="true" />
+        </div>
+    </section>
+}
+
+<div style="height:18px"></div>
+
+<div class="grid cols-12">
+    <section class="panel span-7">
+        <div class="panel-head">
+            <h2>Needs attention</h2>
+            <div class="road-legend hide-sm"><span><i class="k-work"></i> Work done</span><span><i class="k-time"></i> Time used</span></div>
+        </div>
+        <div class="panel-body" style="padding-top:8px">
+            @if (Attention.Count == 0)
+            {
+                <div class="empty"><h3>Every active project is on track</h3><p>Projects show here when they pass their end date or fall behind schedule.</p></div>
+            }
+            else
+            {
+                <ProjectTable Items="Attention.Take(10).ToList()" Compact="true" ShowReason="true" />
+                @if (Attention.Count > 10)
+                {
+                    <p style="margin:12px 14px 0"><a href="/projects?health=attention">See all @Attention.Count projects that need attention</a></p>
+                }
+            }
+        </div>
+    </section>
+
+    <section class="panel span-5 flush">
+        <div class="panel-head"><h2>Coming up</h2><span class="aside">Next 60 days</span></div>
+        <div class="panel-body">
+            @if (Upcoming.Count == 0)
+            {
+                <div class="empty">Nothing due in the next 60 days.</div>
+            }
+            else
+            {
+                <ul class="list">
+                    @foreach (var u in Upcoming.Take(9))
+                    {
+                        <li>
+                            <div class="when"><b>@u.Date.Day</b><span>@u.Date.ToString("MMM")</span></div>
+                            <div class="what">
+                                <a href="/projects/@u.Item.Id">@u.Item.Code</a> <span class="tag light">@u.Kind</span>
+                                <div>@u.Text</div>
+                            </div>
+                        </li>
+                    }
+                </ul>
+            }
+        </div>
+    </section>
+
+    <section class="panel span-5">
+        <div class="panel-head"><h2>Health of active projects</h2></div>
+        <div class="panel-body">
+            <div class="stack" role="img" aria-label="Health of active projects">
+                @foreach (var h in HealthOrder)
+                {
+                    var n = Active.Count(a => a.Metrics.Health == h);
+                    if (n == 0) continue;
+                    <div style="width:@Pct(n, Active.Count);background:@HealthColor(h)" title="@h.Label(): @n"></div>
+                }
+            </div>
+            <div class="legend">
+                @foreach (var h in HealthOrder)
+                {
+                    var n = Active.Count(a => a.Metrics.Health == h);
+                    if (n == 0) continue;
+                    <a href="/projects?health=@h" style="text-decoration:none;color:inherit"><HealthBadge Value="h" /> <b>@n</b></a>
+                }
+            </div>
+            <p class="muted" style="margin:14px 0 0;font-size:13px">
+                <b>At risk</b> means a task is behind schedule or work trails time used by more than 25 points.
+                <b>Watch</b> means it trails by more than 10.
+            </p>
+        </div>
+    </section>
+
+    <section class="panel span-7">
+        <div class="panel-head"><h2>Budget by program area</h2><span class="aside">Active projects. Pale bar is budget; dark line is spent.</span></div>
+        <div class="panel-body">
+            <div class="hbars">
+                @foreach (var g in ByProgram)
+                {
+                    <div class="hbar">
+                        <div class="t" title="@g.Name">@g.Name</div>
+                        <div class="track">
+                            <div class="b" style="width:@Pct((double)g.Budget, (double)MaxProgram);opacity:.28"></div>
+                            <div class="b2" style="width:@Pct((double)g.Spent, (double)MaxProgram)"></div>
+                        </div>
+                        <div class="v num">@Parse.CurrencyShort(g.Spent) of @Parse.CurrencyShort(g.Budget)</div>
+                    </div>
+                }
+            </div>
+        </div>
+    </section>
+</div>
+
+@code {
+    [CascadingParameter] private Task<AuthenticationState> AuthState { get; set; } = default!;
+
+    private IReadOnlyList<ProjectItem>? Items;
+    private List<ProjectItem> Active = [], Attention = [], EndingSoon = [], Mine = [];
+    private int Pending, Completed, QprIn, PastEnd, BehindTasks;
+    private decimal Budget, Spent, MaxProgram = 1;
+    private double AvgWork;
+    private DateTime Today = DateTime.Today, QuarterEnd;
+    private bool CanCreate;
+    private sealed record Due(DateTime Date, ProjectItem Item, string Kind, string Text);
+    private sealed record Program(string Name, decimal Budget, decimal Spent);
+    private List<Due> Upcoming = [];
+    private List<Program> ByProgram = [];
+    private static readonly Health[] HealthOrder = [Health.OnTrack, Health.Watch, Health.AtRisk, Health.Overdue, Health.NotStarted];
+
+    protected override async Task OnInitializedAsync()
+    {
+        var user = (await AuthState).User;
+        CanCreate = CurrentUser.CanCreate(user);
+        Items = await Portfolio.AllAsync();
+        QuarterEnd = Parse.LastCompletedQuarterEnd(Today);
+
+        var real = Items.Where(i => !i.IsTest).ToList();
+        Active = real.Where(i => i.Metrics.IsActive).ToList();
+        Pending = real.Count(i => i.Status.Equals("Pending", StringComparison.OrdinalIgnoreCase));
+        Completed = real.Count(i => i.Metrics.Health == Health.Completed);
+        QprIn = Active.Count(i => Parse.Date(i.Project.QtrEnding) is { } q && q >= QuarterEnd);
+        PastEnd = Active.Count(i => i.Metrics.PastCompletion);
+        BehindTasks = Active.Sum(i => i.Metrics.TasksBehind);
+        Budget = Active.Sum(i => i.Metrics.TotalBudget);
+        Spent = Active.Sum(i => i.Metrics.TotalSpent);
+        AvgWork = Active.Count > 0 ? Active.Average(i => i.Metrics.WorkPct) : 0;
+
+        Attention = Active
+            .Where(i => i.Metrics.Health is Health.Overdue or Health.AtRisk or Health.Watch)
+            .OrderBy(i => i.Metrics.Health switch { Health.Overdue => 0, Health.AtRisk => 1, _ => 2 })
+            .ThenByDescending(i => i.Metrics.DaysPastSchedule)
+            .ThenByDescending(i => i.Metrics.TimeElapsedPct - i.Metrics.WorkPct)
+            .ToList();
+
+        EndingSoon = Active.Where(i => i.Metrics.ScheduledEnd is { } e && e >= Today && e <= Today.AddMonths(6))
+            .OrderBy(i => i.Metrics.ScheduledEnd).ToList();
+
+        var me = CurrentUser.PersonName(user);
+        if (!string.IsNullOrEmpty(me))
+            Mine = real.Where(i => CurrentUser.IsOnProject(user, i.Project) && i.Status != "Completed").OrderBy(i => i.Code).ToList();
+
+        var horizon = Today.AddDays(60);
+        Upcoming = [];
+        foreach (var i in Active)
+        {
+            foreach (var t in Slots.Tasks.Rows(i.Project))
+                if (Parse.Date(t["due"]) is { } d && d >= Today && d <= horizon && Parse.Number(t["pct"]) < 100)
+                    Upcoming.Add(new(d, i, "Task", t["name"] ?? ""));
+            foreach (var m in Slots.Milestones.Rows(i.Project))
+                if (Parse.Date(m["scheduled"]) is { } d && d >= Today && d <= horizon && !Parse.IsYes(m["completed"]))
+                    Upcoming.Add(new(d, i, Parse.IsYes(m["deliverable"]) ? "Deliverable" : "Milestone", m["desc"] ?? ""));
+            if (i.Metrics.ScheduledEnd is { } e && e >= Today && e <= horizon)
+                Upcoming.Add(new(e, i, "Project end", i.Name));
+        }
+        var nextQ = Parse.NextQuarterEnd(Today);
+        Upcoming = Upcoming.OrderBy(u => u.Date).ToList();
+
+        ByProgram = Active.GroupBy(i => string.IsNullOrWhiteSpace(i.Project.programCategory) ? "No program area" : i.Project.programCategory!)
+            .Select(g => new Program(g.Key, g.Sum(x => x.Metrics.TotalBudget), g.Sum(x => x.Metrics.TotalSpent)))
+            .OrderByDescending(g => g.Budget).Take(9).ToList();
+        MaxProgram = Math.Max(1, ByProgram.Select(p => p.Budget).DefaultIfEmpty(1).Max());
+    }
+
+    private static string Pct(double part, double whole) =>
+        (whole <= 0 ? 0 : Math.Clamp(part / whole * 100, 0, 100)).ToString("0.##", System.Globalization.CultureInfo.InvariantCulture) + "%";
+
+    private static string HealthColor(Health h) => h switch
+    {
+        Health.OnTrack => "var(--sign)",
+        Health.Watch => "var(--amber)",
+        Health.AtRisk => "var(--orange)",
+        Health.Overdue => "var(--red)",
+        _ => "var(--blue)",
+    };
+}

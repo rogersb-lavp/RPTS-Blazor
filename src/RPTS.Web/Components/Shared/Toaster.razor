@@ -1,0 +1,13 @@
+@implements IDisposable
+@inject Toasts Toasts
+<div class="toasts" role="status" aria-live="polite">
+    @foreach (var t in Toasts.Items.ToList())
+    {
+        <div class="toast @(t.Error ? "error" : "")">@t.Text</div>
+    }
+</div>
+@code {
+    protected override void OnInitialized() => Toasts.Changed += Changed;
+    private void Changed() => InvokeAsync(StateHasChanged);
+    public void Dispose() => Toasts.Changed -= Changed;
+}

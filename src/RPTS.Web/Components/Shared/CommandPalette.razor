@@ -1,0 +1,103 @@
+@inject Portfolio Portfolio
+@inject NavigationManager Nav
+@inject IJSRuntime JS
+
+@if (Open)
+{
+    <div class="scrim" @onclick="Close">
+        <div class="palette" role="dialog" aria-modal="true" aria-label="Find a project" @onclick:stopPropagation="true">
+            <input id="palette-input" placeholder="Find a project by number, name, PI or SAC chair" autocomplete="off"
+                   @bind="Query" @bind:event="oninput" @bind:after="Filter" @onkeydown="Key" />
+            <ul>
+                @if (Results.Count == 0)
+                {
+                    <li><div class="empty">No projects match “@Query”.</div></li>
+                }
+                @for (var i = 0; i < Results.Count; i++)
+                {
+                    var r = Results[i];
+                    var idx = i;
+                    <li>
+                        <button class="@(idx == Sel ? "sel" : "")" @onclick="() => Go(r)" @onmouseover="() => Sel = idx">
+                            <span class="c">@r.Code</span>
+                            <span class="n">@r.Name</span>
+                            <HealthBadge Value="r.Metrics.Health" />
+                        </button>
+                    </li>
+                }
+            </ul>
+            <div class="foot"><span><kbd>↑</kbd> <kbd>↓</kbd> to move</span><span><kbd>Enter</kbd> to open</span><span><kbd>Esc</kbd> to close</span></div>
+        </div>
+    </div>
+}
+
+@code {
+    [Parameter] public bool Open { get; set; }
+    [Parameter] public EventCallback<bool> OpenChanged { get; set; }
+    private string Query = "";
+    private List<ProjectItem> Results = [];
+    private IReadOnlyList<ProjectItem> All = [];
+    private int Sel;
+    private bool _focus;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (!Open) return;
+        All = await Portfolio.AllAsync();
+        Query = "";
+        Filter();
+        _focus = true;
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_focus && Open) { _focus = false; await JS.InvokeVoidAsync("rpts.focus", "palette-input"); }
+    }
+
+    private void Filter()
+    {
+        var q = Query.Trim();
+        IEnumerable<ProjectItem> r = All;
+        if (q.Length > 0)
+        {
+            r = All.Select(p => (p, s: Score(p, q))).Where(x => x.s > 0).OrderByDescending(x => x.s).Select(x => x.p);
+        }
+        else
+        {
+            r = All.Where(p => p.Metrics.IsActive).OrderBy(p => p.Code);
+        }
+        Results = r.Take(12).ToList();
+        Sel = 0;
+    }
+
+    private static int Score(ProjectItem p, string q)
+    {
+        var s = 0;
+        if (p.Number.StartsWith(q, StringComparison.OrdinalIgnoreCase) || p.Code.StartsWith(q, StringComparison.OrdinalIgnoreCase)) s += 100;
+        else if (p.Code.Contains(q, StringComparison.OrdinalIgnoreCase)) s += 60;
+        if (p.Name.Contains(q, StringComparison.OrdinalIgnoreCase)) s += 40;
+        if (p.PI.Contains(q, StringComparison.OrdinalIgnoreCase)) s += 30;
+        if (p.Sac.Contains(q, StringComparison.OrdinalIgnoreCase)) s += 20;
+        if (s > 0 && p.Metrics.IsActive) s += 5;
+        return s;
+    }
+
+    private async Task Key(KeyboardEventArgs e)
+    {
+        switch (e.Key)
+        {
+            case "ArrowDown": Sel = Math.Min(Sel + 1, Results.Count - 1); break;
+            case "ArrowUp": Sel = Math.Max(Sel - 1, 0); break;
+            case "Enter": if (Results.Count > 0) await Go(Results[Sel]); break;
+            case "Escape": await Close(); break;
+        }
+    }
+
+    private async Task Go(ProjectItem p)
+    {
+        await Close();
+        Nav.NavigateTo($"/projects/{p.Id}");
+    }
+
+    private Task Close() => OpenChanged.InvokeAsync(false);
+}

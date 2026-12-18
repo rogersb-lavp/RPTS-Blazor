@@ -1,0 +1,110 @@
+@* Schedule: task bars (fill = % complete) and milestone diamonds, with today marked. *@
+@if (Rows.Count == 0)
+{
+    <div class="empty"><h3>No schedule yet</h3><p>Add tasks with start and completion dates to see the timeline.</p></div>
+}
+else
+{
+    <div class="gantt" style="--g-label:@(LabelWidth)px">
+        <div class="gantt-scale">
+            @foreach (var t in Ticks)
+            {
+                <span style="left:@P(t.Date)">@t.Text</span>
+            }
+        </div>
+        <div class="gantt-rows">
+            <div style="position:absolute;inset:0 0 0 @(LabelWidth)px;pointer-events:none">
+                @foreach (var t in Ticks)
+                {
+                    <div class="gantt-grid" style="left:@P(t.Date)"></div>
+                }
+                @if (Today >= From && Today <= To)
+                {
+                    <div class="gantt-today" style="left:@P(Today)"><b>Today</b></div>
+                }
+            </div>
+            @foreach (var r in Rows)
+            {
+                <div class="gantt-row">
+                    <div class="gantt-label" title="@r.Label">
+                        @r.Label
+                        <small class="muted">@r.Sub</small>
+                    </div>
+                    <div class="gantt-lane">
+                        @if (r.Milestone)
+                        {
+                            <div class="gantt-ms @(r.Done ? "done" : r.Late ? "late" : "")" style="left:@P(r.Start)" title="@r.Sub"></div>
+                        }
+                        else
+                        {
+                            <div class="gantt-bar @(r.Late ? "behind" : "")" style="left:@P(r.Start);width:@W(r.Start, r.End)" title="@r.Sub">
+                                <div class="fill" style="width:@(Math.Clamp(r.Pct, 0, 100).ToString("0", Inv))%"></div>
+                            </div>
+                        }
+                    </div>
+                </div>
+            }
+        </div>
+    </div>
+}
+
+@code {
+    [Parameter, EditorRequired] public ProjReport Project { get; set; } = default!;
+    [Parameter] public int LabelWidth { get; set; } = 280;
+    [Parameter] public bool IncludeMilestones { get; set; } = true;
+
+    private static readonly System.Globalization.CultureInfo Inv = System.Globalization.CultureInfo.InvariantCulture;
+    private sealed record Row(string Label, string Sub, DateTime Start, DateTime End, double Pct, bool Late, bool Milestone, bool Done);
+    private List<Row> Rows = [];
+    private List<(DateTime Date, string Text)> Ticks = [];
+    private DateTime From, To, Today = DateTime.Today;
+
+    protected override void OnParametersSet()
+    {
+        Rows = [];
+        foreach (var t in Slots.Tasks.Rows(Project))
+        {
+            var s = Parse.Date(t["start"]);
+            var e = Parse.Date(t["due"]);
+            if (s is null && e is null) continue;
+            var start = s ?? e!.Value.AddDays(-14);
+            var end = e ?? s!.Value.AddDays(14);
+            if (end < start) (start, end) = (end, start);
+            var pct = Parse.Number(t["pct"]);
+            var late = pct < 100 && (Parse.IsYes(t["behind"]) || end < Today);
+            Rows.Add(new(t["name"] ?? $"Task {t.Index}",
+                $"{start:MMM d, yyyy} – {end:MMM d, yyyy}, {pct:0}% complete", start, end, pct, late, false, false));
+        }
+        if (IncludeMilestones)
+        {
+            foreach (var m in Slots.Milestones.Rows(Project))
+            {
+                if (Parse.Date(m["scheduled"]) is not { } d) continue;
+                var done = Parse.IsYes(m["completed"]);
+                Rows.Add(new(m["desc"] ?? "Milestone",
+                    done ? $"Done {Parse.Date(m["actual"]) ?? d:MMM d, yyyy}" : $"Due {d:MMM d, yyyy}",
+                    d, d, done ? 100 : 0, !done && d < Today, true, done));
+            }
+        }
+        if (Rows.Count == 0) return;
+
+        From = Rows.Min(r => r.Start);
+        To = Rows.Max(r => r.End);
+        if (Parse.Date(Project.StartDate) is { } ps && ps < From) From = ps;
+        if (Parse.Date(Project.SchEndDate) is { } pe && pe > To) To = pe;
+        From = new DateTime(From.Year, From.Month, 1);
+        To = new DateTime(To.Year, To.Month, 1).AddMonths(1);
+        if ((To - From).TotalDays < 60) To = From.AddDays(60);
+
+        // Ticks: months for short projects, quarters for long ones.
+        Ticks = [];
+        var months = (To.Year - From.Year) * 12 + To.Month - From.Month;
+        var step = months <= 14 ? 1 : months <= 40 ? 3 : 6;
+        for (var d = From; d < To; d = d.AddMonths(step))
+            Ticks.Add((d, d.Month == 1 || d == From ? d.ToString("MMM yyyy") : d.ToString("MMM")));
+    }
+
+    private double Frac(DateTime d) => Math.Clamp((d - From).TotalDays / Math.Max(1, (To - From).TotalDays), 0, 1);
+    private string P(DateTime d) => (Frac(d) * 100).ToString("0.###", Inv) + "%";
+    private string W(DateTime a, DateTime b) => (Math.Max(0.6, (Frac(b) - Frac(a)) * 100)).ToString("0.###", Inv) + "%";
+}

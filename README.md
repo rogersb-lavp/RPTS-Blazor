@@ -1,0 +1,80 @@
+# RPTS — Research Project Tracking System (Blazor)
+
+The Kentucky Transportation Center's research project tracker, rebuilt on **ASP.NET Core 10 Blazor**.
+It replaces the ASP.NET MVC 5 app in [`rogersb-lavp/RPTS`](https://github.com/rogersb-lavp/RPTS) and works on the **same SQL Server database, unchanged**: same tables, same columns, same AspNet Identity accounts. Both apps can run side by side while people try the new one.
+
+## What's new
+
+| Area | MVC 5 app | This app |
+| --- | --- | --- |
+| Home | A column of buttons | Dashboard: quarterly-report status sign, budget and progress totals, projects that need attention, what's due in the next 60 days, health of the portfolio, budget by program area |
+| Projects list | One long table with text links; Delete next to Edit | Search, status tabs with counts, PI / SAC chair / type / health filters, sortable columns, card view, CSV export, test projects hidden by default |
+| Project page | Long page of mostly empty labels | Tabs (overview, schedule, budget, quarterly report, revisions and implementation, comments, documents); progress dials; Gantt timeline with milestones and a "today" line; warnings for past end date, effort not adding to 100%, and missing quarterly report |
+| Editing | One very long form | Sectioned editor; repeating data (tasks, fiscal years, milestones, revisions, comments, documents…) as rows you add, remove and reorder; live effort total; validation that points to the problem; warning before leaving with unsaved changes |
+| Reports | One button for the Excel file | Quarter picker, who has and hasn't reported, one-click reminder email to PIs who haven't, in-browser preview of the executive summary, the Excel download, and the Word quarterly report and work plan |
+| People | Separate admin pages | Search and role filter, project counts, edit in place, access level (User / SuperUser / Admin) and optional password for non-UK accounts |
+| Sign-in | Two separate login pages | One page: LinkBlue or RPTS account; optional "Sign in with your UK Microsoft account" |
+| Look | Bootstrap 3 | Highway-sign visual language (asphalt, sign green, retroreflective amber, Overpass type), light and dark themes, works on phones, keyboard project search (Ctrl K) |
+
+Progress is calculated the same way as the MVC Executive Summary:
+work done = Σ (task share of effort × task % complete); funds used = expended ÷ budgeted; time used = time since start ÷ scheduled duration.
+
+## Solution layout
+
+```
+RPTS.slnx
+src/
+  RPTS.Core/            Entities (same columns as the live tables), progress metrics, executive-summary math, demo data
+  RPTS.Infrastructure/  SQL Server (EF Core), LinkBlue directory sign-in, Word and Excel report generators
+    Reports/Legacy/     The MVC report code (QPR from 3901.docx, work plan from Generate4work.docx), ported intact
+  RPTS.Web/             Blazor Server app: pages, components, sign-in, file downloads
+    Templates/          3901.docx and Generate4work.docx (same files as the MVC app; do not edit casually)
+```
+
+## Run it in Visual Studio
+
+1. Open `RPTS.slnx` in Visual Studio 2026 (needed for .NET 10).
+2. Set **RPTS.Web** as the startup project and press F5.
+3. It starts in **demo mode** with invented projects. Sign in as `admin` or `pi`, password `demo`.
+
+## Use the live database
+
+1. Right-click **RPTS.Web** › **Manage User Secrets**, and add the real connection string (never commit it):
+
+   ```json
+   {
+     "ConnectionStrings": {
+       "Rpts": "Data Source=RPTS\\;Initial Catalog=ResProject_Rogers;User ID=rptsprgm;Password=…;MultipleActiveResultSets=true;TrustServerCertificate=true"
+     },
+     "Rpts": { "DataMode": "SqlServer" }
+   }
+   ```
+
+2. Table names are in `appsettings.json` under `Rpts` (`ProjectTable` = `rptsnov8002022`, `UsersTable` = `rptsALLUSERSbakjune2019`). Change them there if the live table changes, as the MVC app's `[Table]` history shows it has before.
+
+Nothing in this app creates or alters tables. There are no EF migrations.
+
+## Sign-in
+
+- **LinkBlue**: checked against UK Active Directory (`Rpts:Ldap`, default `ad.uky.edu`). On Windows the check uses Kerberos/NTLM; on another OS set `UseSsl: true` (LDAPS). The person then needs an RPTS account (AspNetUsers), found by LinkBlue ID or, as the MVC Manage Users page created them, by email.
+- **RPTS account** (people outside UK): email and password from AspNetUsers. Existing passwords keep working; new ones are hashed in the Identity 2 format, so the MVC app can still read them.
+- **UK Microsoft account** (optional): register an app in Entra ID with redirect URI `https://<site>/signin-oidc`, then set `MicrosoftSignIn:Enabled`, `ClientId` and `ClientSecret` (secret in user secrets or the server's environment).
+
+Roles are unchanged: **Admin** (everything), **SuperUser** (edit every project), **User** (edit projects where their people-list name is PI, Co-PI or 2nd Co-PI). One deliberate change: only Admins can delete a project (the MVC app let every User delete any project).
+
+## Deploy to the IIS server
+
+1. Install the **ASP.NET Core 10 Hosting Bundle** on the server and enable the IIS **WebSocket Protocol** feature (Blazor Server uses it).
+2. Right-click **RPTS.Web** › **Publish** › Folder, and copy the output to the site folder (a new site or application next to the MVC one is the safest way to try it).
+3. Put the connection string on the server, not in the repo: an `appsettings.Production.json` next to the app, or the environment variable `ConnectionStrings__Rpts`. Production defaults to `DataMode: SqlServer`.
+4. Give the app pool's identity a persistent profile ("Load User Profile" = true) so sign-in cookies survive restarts.
+
+## Building without NuGet access
+
+`dotnet build src/RPTS.Web -p:RptsOffline=true` builds the user interface alone with demo data (no SQL Server, directory or report code). Visual Studio uses the normal build.
+
+## Known differences from the MVC app
+
+- Executive Summary "past completion date" no longer uses the hard-coded 9/30/2016 test date that the MVC code also checked; percentages are written as numbers so Excel's % format applies.
+- The work plan Word file is repaired after generation (the MVC code placed whole `<w:body>` elements inside the body, which Word tolerates but other readers show as blank pages).
+- Project website "time elapsed" is computed the same way as everywhere else instead of often showing 0%.

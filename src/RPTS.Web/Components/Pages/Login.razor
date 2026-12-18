@@ -1,0 +1,88 @@
+@page "/login"
+@attribute [AllowAnonymous]
+@attribute [ExcludeFromInteractiveRouting]
+@layout EmptyLayout
+@inject Microsoft.Extensions.Options.IOptions<RptsOptions> Options
+@inject Microsoft.Extensions.Configuration.IConfiguration Config
+
+<PageTitle>Sign in · RPTS</PageTitle>
+
+<div class="signin">
+    <section class="signin-art">
+        <a class="brand" href="/" style="padding:0">
+            <div class="brand-mark"><span>KTC</span></div>
+            <div>
+                <div class="brand-name">RPTS</div>
+                <div class="brand-sub">Kentucky Transportation Center</div>
+            </div>
+        </a>
+        <div>
+            <h1>Every research project, mile by mile.</h1>
+            <p>Track schedules, budgets and quarterly progress reports for the Center's research program, and produce the reports KYTC asks for.</p>
+        </div>
+        <div style="font-size:13px;color:#9ba6a2">University of Kentucky, College of Engineering</div>
+    </section>
+
+    <section class="signin-form">
+        <form method="post" action="/account/login" data-enhance="false">
+            <AntiforgeryToken />
+            <input type="hidden" name="returnUrl" value="@ReturnUrl" />
+            <div>
+                <h2>Sign in</h2>
+                <div class="sub">Use your LinkBlue ID, or the RPTS account you were given if you are not at UK.</div>
+            </div>
+
+            @if (SignedOut)
+            {
+                <div class="notice good" role="status">You are signed out.</div>
+            }
+            @if (!string.IsNullOrEmpty(Error))
+            {
+                <div class="notice error" role="alert">@Error</div>
+            }
+            @if (Options.Value.ShowDemoBanner)
+            {
+                <div class="notice warn">Demo mode: sign in as <b>admin</b> or <b>pi</b> with password <b>demo</b>.</div>
+            }
+
+            <div class="signin-kind" role="radiogroup" aria-label="Account type">
+                <input type="radio" id="k-lb" name="kind" value="linkblue" checked="@(!IsRpts)" />
+                <label for="k-lb">LinkBlue</label>
+                <input type="radio" id="k-rp" name="kind" value="rpts" checked="@IsRpts" />
+                <label for="k-rp">RPTS account</label>
+            </div>
+
+            <div class="field">
+                <label for="login">LinkBlue ID or email</label>
+                <input class="input" id="login" name="login" value="@LoginName" autocomplete="username" required autofocus />
+                <span class="hint">LinkBlue: just the ID, like abc123. RPTS account: your email address.</span>
+            </div>
+            <div class="field">
+                <label for="password">Password</label>
+                <input class="input" id="password" name="password" type="password" autocomplete="current-password" required />
+            </div>
+            <label class="check"><input type="checkbox" name="remember" value="true" /> Keep me signed in on this computer</label>
+            <button class="btn primary" type="submit">Sign in</button>
+
+            @if (MicrosoftEnabled)
+            {
+                <div class="or">or</div>
+                <a class="btn" href="/account/microsoft?returnUrl=@Uri.EscapeDataString(ReturnUrl)">Sign in with your UK Microsoft account</a>
+            }
+            <div class="muted" style="font-size:13px">Trouble signing in? Email <a href="mailto:@Options.Value.ContactEmail?subject=RPTS%20sign-in">@Options.Value.ContactEmail</a>.</div>
+        </form>
+    </section>
+</div>
+
+@code {
+    [SupplyParameterFromQuery] public string? Error { get; set; }
+    [SupplyParameterFromQuery(Name = "kind")] public string? Kind { get; set; }
+    [SupplyParameterFromQuery(Name = "login")] public string? LoginName { get; set; }
+    [SupplyParameterFromQuery(Name = "returnUrl")] public string? ReturnUrlQuery { get; set; }
+    [SupplyParameterFromQuery(Name = "signedOut")] public string? SignedOutQuery { get; set; }
+
+    private bool IsRpts => Kind == "rpts";
+    private bool SignedOut => SignedOutQuery == "1";
+    private string ReturnUrl => RPTS.Web.Auth.AuthEndpoints.IsLocal(ReturnUrlQuery) ? ReturnUrlQuery! : "/";
+    private bool MicrosoftEnabled => Config.GetValue<bool>("MicrosoftSignIn:Enabled") && !string.IsNullOrEmpty(Config["MicrosoftSignIn:ClientId"]);
+}

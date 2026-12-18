@@ -1,0 +1,122 @@
+@* One editable column of the project record, chosen by name. *@
+@using System.Reflection
+<div class="field @(Wide ? "wide" : "")">
+    @if (Kind == SlotKind.Bool)
+    {
+        <label class="check" style="margin-top:22px"><input type="checkbox" checked="@(GetBool())" @onchange="e => SetBool(e.Value is true)" /> @LabelText</label>
+    }
+    else
+    {
+        <label for="@Id">@LabelText@(Required ? " *" : "")</label>
+        @switch (Kind)
+        {
+            case SlotKind.LongText:
+                <textarea id="@Id" class="input @(Error is null ? "" : "invalid")" rows="@Rows" maxlength="@Max" value="@Get()" @onchange="e => Set(e.Value?.ToString())"></textarea>
+                break;
+            case SlotKind.Date:
+                <input id="@Id" type="date" class="input @(Error is null ? "" : "invalid")" value="@DateValue" @onchange="e => SetDate(e.Value?.ToString())" />
+                break;
+            case SlotKind.Money:
+                <div class="input-wrap">
+                    <span class="prefix">$</span>
+                    <input id="@Id" class="input money @(Error is null ? "" : "invalid")" style="padding-left:24px" inputmode="decimal" value="@MoneyValue" @onchange="e => SetMoney(e.Value?.ToString())" />
+                </div>
+                break;
+            case SlotKind.Percent:
+                <div style="display:flex;align-items:center;gap:6px">
+                    <input id="@Id" class="input @(Error is null ? "" : "invalid")" type="number" min="0" max="100" step="1" inputmode="numeric" value="@Get()" @onchange="e => Set(e.Value?.ToString())" />
+                    <span class="muted">%</span>
+                </div>
+                break;
+            case SlotKind.YesNo:
+                <select id="@Id" class="input" value="@(Get() ?? "")" @onchange="e => Set(e.Value?.ToString())">
+                    <option value="">—</option>
+                    <option value="Yes">Yes</option>
+                    <option value="No">No</option>
+                </select>
+                break;
+            case SlotKind.Year:
+                <input id="@Id" class="input @(Error is null ? "" : "invalid")" type="number" min="2010" max="2050" step="1" placeholder="e.g. @(DateTime.Today.Year)" value="@Get()" @onchange="e => Set(e.Value?.ToString())" />
+                break;
+            default:
+                @if (Options is not null)
+                {
+                    <select id="@Id" class="input" value="@(Get() ?? "")" @onchange="e => Set(e.Value?.ToString())">
+                        <option value="">— Select —</option>
+                        @foreach (var o in Lookups.WithCurrent(Options, Get()))
+                        {
+                            <option value="@o">@o</option>
+                        }
+                    </select>
+                }
+                else
+                {
+                    <input id="@Id" class="input @(Error is null ? "" : "invalid")" type="@(Kind == SlotKind.Url ? "url" : "text")" list="@List" maxlength="@Max"
+                           placeholder="@Placeholder" value="@Get()" @onchange="e => Set(e.Value?.ToString())" />
+                }
+                break;
+        }
+    }
+    @if (Error is not null)
+    {
+        <span class="err">@Error</span>
+    }
+    else if (Hint is not null)
+    {
+        <span class="hint">@Hint</span>
+    }
+</div>
+
+@code {
+    private static int _seq;
+    private readonly string Id = "f" + Interlocked.Increment(ref _seq);
+
+    [Parameter, EditorRequired] public ProjReport Project { get; set; } = default!;
+    [Parameter, EditorRequired] public string Prop { get; set; } = "";
+    [Parameter] public string? Label { get; set; }
+    [Parameter] public SlotKind Kind { get; set; } = SlotKind.Text;
+    [Parameter] public IEnumerable<string>? Options { get; set; }
+    [Parameter] public string? List { get; set; }
+    [Parameter] public string? Hint { get; set; }
+    [Parameter] public string? Placeholder { get; set; }
+    [Parameter] public string? Error { get; set; }
+    [Parameter] public bool Wide { get; set; }
+    [Parameter] public bool Required { get; set; }
+    [Parameter] public int Rows { get; set; } = 4;
+    [Parameter] public EventCallback OnChange { get; set; }
+
+    private PropertyInfo? P => typeof(ProjReport).GetProperty(Prop);
+    private string LabelText => Label ?? ProjReportMeta.Label(Prop);
+    private int? Max => ProjReportMeta.Max(Prop);
+
+    private string? Get() => P?.GetValue(Project)?.ToString();
+    private bool GetBool() => P?.GetValue(Project) is true;
+
+    private string DateValue => Parse.Date(Get())?.ToString("yyyy-MM-dd") ?? "";
+    private string MoneyValue => Parse.MoneyOrNull(Get()) is { } m ? m.ToString("#,0.##", System.Globalization.CultureInfo.InvariantCulture) : (Get() ?? "");
+
+    private async Task Set(string? v)
+    {
+        P?.SetValue(Project, string.IsNullOrWhiteSpace(v) ? null : v.Trim());
+        await OnChange.InvokeAsync();
+    }
+
+    private async Task SetBool(bool v)
+    {
+        P?.SetValue(Project, v);
+        await OnChange.InvokeAsync();
+    }
+
+    private Task SetDate(string? v) =>
+        Set(DateTime.TryParseExact(v, "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var d)
+            ? Parse.DateText(d) : null);
+
+    // Stored as plain numbers, the way the MVC form required ("Please Enter Dollar amount only").
+    private Task SetMoney(string? v)
+    {
+        if (string.IsNullOrWhiteSpace(v)) return Set(null);
+        var clean = v.Replace("$", "").Replace(",", "").Trim();
+        return Set(decimal.TryParse(clean, System.Globalization.NumberStyles.Number, System.Globalization.CultureInfo.InvariantCulture, out var d)
+            ? d.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture) : v);
+    }
+}
