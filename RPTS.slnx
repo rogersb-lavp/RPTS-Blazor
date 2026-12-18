@@ -1,7 +1,7 @@
 <Solution>
   <Folder Name="/src/">
-    <Project Path="src/RPTS.Web/RPTS.Web.csproj" />
     <Project Path="src/RPTS.Core/RPTS.Core.csproj" />
     <Project Path="src/RPTS.Infrastructure/RPTS.Infrastructure.csproj" />
+    <Project Path="src/RPTS.Web/RPTS.Web.csproj" />
   </Folder>
 </Solution>

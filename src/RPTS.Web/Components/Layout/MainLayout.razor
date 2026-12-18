@@ -7,13 +7,14 @@
 <div class="shell @(NavOpen ? "nav-open" : "")">
     <aside class="rail" aria-label="Main navigation">
         <a class="brand" href="/">
-            <div class="brand-mark"><span>KTC</span></div>
+            @* <div class="brand-mark"><span>KTC</span></div> *@
             <div>
-                <div class="brand-name">RPTS</div>
+                <div class="brad-name">RPTS</div>
                 <div class="brand-sub">Research Project<br />Tracking System</div>
             </div>
         </a>
         <nav class="nav" @onclick="() => NavOpen = false">
+            <NavLink href="/home"><Icon Name="home" /> Home</NavLink>
             <NavLink href="/" Match="NavLinkMatch.All"><Icon Name="dashboard" /> Dashboard</NavLink>
             <NavLink href="/projects"><Icon Name="projects" /> Projects</NavLink>
             <NavLink href="/reports"><Icon Name="reports" /> Reports</NavLink>
