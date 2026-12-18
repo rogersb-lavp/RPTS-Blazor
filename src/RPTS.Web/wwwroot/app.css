@@ -789,3 +789,16 @@ dl.facts dd { margin: 0; font-weight: 600; }
 
 /* About page: Raymond Building photo, as wide as the text below it */
 .about-photo { display: block; width: 100%; max-width: 72ch; height: auto; margin: 14px 0 10px; border-radius: var(--r-lg); border: 1px solid var(--line); }
+
+/* About page: dedication to Dr. Joe Crabtree */
+.dedication { margin-top: 8px; }
+.dedication .panel-body { overflow: hidden; }
+.dedication p { max-width: 80ch; }
+.dedication-photo { float: left; width: 220px; height: auto; margin: 4px 24px 12px 0; border-radius: var(--r-lg); border: 1px solid var(--line); }
+.dedication-tribute { clear: both; border-left: 4px solid var(--rpts-blue); background: var(--rpts-blue-tint); padding: 14px 18px; border-radius: 0 var(--r-md) var(--r-md) 0; margin: 18px 0 14px; }
+.dedication-tribute p { margin: 0 0 8px; color: var(--ink); }
+.dedication-tribute p:last-child { margin: 0; font-weight: 700; }
+.dedication a { color: var(--rpts-blue); font-weight: 600; }
+[data-theme="dark"] .dedication a { color: var(--rpts-blue-sky); }
+.dedication-link { margin: 0; }
+@media (max-width: 640px) { .dedication-photo { float: none; width: 100%; max-width: 320px; margin: 0 0 14px; } }
