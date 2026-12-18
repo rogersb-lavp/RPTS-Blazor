@@ -782,12 +782,8 @@ dl.facts dd { margin: 0; font-weight: 600; }
 
 /* ---------- Home page: logos and contacts ---------- */
 
-.home-logos {
-    display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 64px;
-    background: #fff; border: 1px solid var(--line); border-radius: var(--r-lg);
-    padding: 22px 28px; margin-bottom: 24px;
-}
-.home-logos img { height: 120px; width: auto; max-width: 100%; }
+.home-logos { display: flex; flex-wrap: wrap; justify-content: space-around; align-items: center; gap: 32px; margin-bottom: 28px; }
+.home-logos img { display: block; max-width: 100%; height: auto; }
 .home-people { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 22px; }
 .home-person {
     margin: 0; background: var(--paper); border: 1px solid var(--line); border-radius: var(--r-lg);
