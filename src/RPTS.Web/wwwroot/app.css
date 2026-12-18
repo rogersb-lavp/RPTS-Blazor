@@ -145,14 +145,12 @@ h1:focus, h1:focus-visible { outline: none; box-shadow: none; }
 .rail {
     position: sticky; top: 0; height: 100vh;
     background:
-        linear-gradient(180deg, transparent 55%, #0000002e),
         url("img/octagons-dark.svg") 0 0 / 88px 88px,
-        var(--rpts-blue);
+        /* the original RPTS navbar colors, dark at the outer edge, lighter toward the page */
+        linear-gradient(90deg, var(--rpts-blue-deep) 0%, var(--rpts-blue) 45%, var(--rpts-blue-top) 80%, var(--rpts-blue-sky) 100%);
     color: #e4edf5;
     display: flex; flex-direction: column;
     padding: 18px 0 14px;
-    /* the original navbar gradient as a light edge */
-    box-shadow: inset -3px 0 0 color-mix(in srgb, var(--rpts-blue-sky) 55%, transparent);
 }
 
 .brand { display: flex; align-items: center; gap: 12px; padding: 0 20px 18px; color: #fff; text-decoration: none; }
@@ -703,7 +701,7 @@ dl.facts dd { margin: 0; font-weight: 600; }
         var(--concrete);
     background-attachment: fixed;
 }
-[data-theme="dark"] .rail { background: linear-gradient(180deg, transparent 40%, #00000055), url("img/octagons-dark.svg") 0 0 / 88px 88px, var(--rpts-blue-deep); }
+[data-theme="dark"] .rail { background: url("img/octagons-dark.svg") 0 0 / 88px 88px, linear-gradient(90deg, #10283e 0%, var(--rpts-blue-deep) 45%, var(--rpts-blue) 100%); }
 [data-theme="dark"] .nav a.active { background: var(--rpts-blue); }
 
 /* ---------- Financial views: engraved-note ornament ---------- */
