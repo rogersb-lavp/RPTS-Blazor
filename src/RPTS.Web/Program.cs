@@ -6,6 +6,7 @@ using RPTS.Core.Services;
 using RPTS.Web.Auth;
 using RPTS.Web.Components;
 using RPTS.Web.Services;
+using Tracker.Kit;
 #if RPTS_FULL
 using RPTS.Infrastructure;
 #endif
@@ -48,7 +49,29 @@ try
     builder.Services.AddScoped<SignInService>();
     builder.Services.AddScoped<CurrentUser>();
     builder.Services.AddScoped<Portfolio>();
-    builder.Services.AddScoped<Toasts>();
+    builder.Services.AddScoped<ISearchProvider, ProjectSearch>();
+
+    // The shared shell from the Tracker Kit: name, menu, search words, contact and demo banner.
+    builder.Services.AddTrackerKit(o =>
+    {
+        o.AppName = "RPTS";
+        o.Subtitle = ["Research Project", "Tracking System"];
+        o.Nav =
+        [
+            new("/home", "home", "Home"),
+            new("/", "dashboard", "Dashboard", ExactMatch: true),
+            new("/projects", "projects", "Projects"),
+            new("/reports", "reports", "Reports"),
+            new("/people", "people", "People", Role: RptsRoles.Admin),
+            new("/about", "info", "About RPTS", Group: "Help"),
+        ];
+        o.SearchLabel = "Find a project";
+        o.SearchPlaceholder = "Find a project by number, name, PI or SAC chair";
+        o.ContactEmail = rpts.ContactEmail;
+        o.ContactSubject = "RPTS question";
+        o.DisplayNameClaim = RptsRoles.PersonNameClaim;
+        o.DemoBanner = demo ? "Demo data — these projects and people are invented. Set Rpts:DataMode to SqlServer to use the live database." : null;
+    });
 
     if (demo)
     {

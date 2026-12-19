@@ -1,0 +1,7 @@
+@* A small road-sign status marker: ok (green dot), watch (amber diamond), risk (orange), late (red), done, idle. *@
+<span class="health @Css" title="@Title"><i></i>@Label</span>
+@code {
+    [Parameter] public string? Css { get; set; }
+    [Parameter] public string? Label { get; set; }
+    [Parameter] public string? Title { get; set; }
+}

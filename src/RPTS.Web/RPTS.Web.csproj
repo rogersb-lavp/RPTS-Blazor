@@ -19,6 +19,7 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <ProjectReference Include="..\Tracker.Kit\Tracker.Kit.csproj" />
     <ProjectReference Include="..\RPTS.Core\RPTS.Core.csproj" />
     <ProjectReference Include="..\RPTS.Infrastructure\RPTS.Infrastructure.csproj" Condition="'$(RptsOffline)' != 'true'" />
   </ItemGroup>

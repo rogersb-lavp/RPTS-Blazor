@@ -2,15 +2,25 @@
 @implements IDisposable
 @inject IJSRuntime JS
 @inject NavigationManager Nav
-@inject Microsoft.Extensions.Options.IOptions<RptsOptions> Options
+@inject IOptions<KitOptions> Options
 
+@* The shared shell: sidebar, top bar with search and theme switch, and the page.
+   Name, menu, search words and banner all come from KitOptions (set in each app's Program.cs). *@
 <div class="shell @(NavOpen ? "nav-open" : "")">
     <aside class="rail" aria-label="Main navigation">
         <a class="brand" href="/">
-            @* <div class="brand-mark"><span>KTC</span></div> *@
             <div>
-                <div class="brad-name">RPTS</div>
-                <div class="brand-sub">Research Project<br />Tracking System</div>
+                <div class="brad-name">@O.AppName</div>
+                @if (O.Subtitle.Count > 0)
+                {
+                    <div class="brand-sub">
+                        @for (var i = 0; i < O.Subtitle.Count; i++)
+                        {
+                            @if (i > 0) { <br /> }
+                            @O.Subtitle[i]
+                        }
+                    </div>
+                }
             </div>
         </a>
         <svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
@@ -22,20 +32,31 @@
             </defs>
         </svg>
         <nav class="nav" @onclick="() => NavOpen = false">
-            <NavLink href="/home"><Icon Name="home" /> <span class="lbl">Home</span></NavLink>
-            <NavLink href="/" Match="NavLinkMatch.All"><Icon Name="dashboard" /> <span class="lbl">Dashboard</span></NavLink>
-            <NavLink href="/projects"><Icon Name="projects" /> <span class="lbl">Projects</span></NavLink>
-            <NavLink href="/reports"><Icon Name="reports" /> <span class="lbl">Reports</span></NavLink>
-            <AuthorizeView Roles="Admin">
-                <NavLink href="/people"><Icon Name="people" /> <span class="lbl">People</span></NavLink>
-            </AuthorizeView>
-            <div class="nav-group">Help</div>
-            <NavLink href="/about"><Icon Name="info" /> <span class="lbl">About RPTS</span></NavLink>
-            <a href="mailto:@Options.Value.ContactEmail?subject=RPTS%20question"><Icon Name="mail" /> <span class="lbl">Contact us</span></a>
+            @foreach (var item in O.Nav)
+            {
+                @if (item.Group is { } g)
+                {
+                    <div class="nav-group">@g</div>
+                }
+                @if (item.Role is { } role)
+                {
+                    <AuthorizeView Roles="@role">
+                        <NavLink href="@item.Href" Match="@(item.ExactMatch ? NavLinkMatch.All : NavLinkMatch.Prefix)"><Icon Name="@item.Icon" /> <span class="lbl">@item.Label</span></NavLink>
+                    </AuthorizeView>
+                }
+                else
+                {
+                    <NavLink href="@item.Href" Match="@(item.ExactMatch ? NavLinkMatch.All : NavLinkMatch.Prefix)"><Icon Name="@item.Icon" /> <span class="lbl">@item.Label</span></NavLink>
+                }
+            }
+            @if (!string.IsNullOrWhiteSpace(O.ContactEmail))
+            {
+                <a href="mailto:@O.ContactEmail?subject=@Uri.EscapeDataString(O.ContactSubject)"><Icon Name="mail" /> <span class="lbl">Contact us</span></a>
+            }
         </nav>
         <AuthorizeView>
             <div class="rail-foot">
-                <div class="who">@CurrentUser.DisplayName(context.User)</div>
+                <div class="who">@(context.User.FindFirst(O.DisplayNameClaim)?.Value ?? context.User.Identity?.Name)</div>
                 <div class="roles">@string.Join(", ", context.User.FindAll(ClaimTypes.Role).Select(r => r.Value).Distinct())</div>
                 <form method="post" action="/account/logout" data-enhance="false">
                     <AntiforgeryToken />
@@ -46,14 +67,14 @@
     </aside>
 
     <div class="main">
-        @if (Options.Value.ShowDemoBanner)
+        @if (!string.IsNullOrWhiteSpace(O.DemoBanner))
         {
-            <div class="demo-banner"><div>Demo data — these projects and people are invented. Set Rpts:DataMode to SqlServer to use the live database.</div></div>
+            <div class="demo-banner"><div>@O.DemoBanner</div></div>
         }
         <header class="topbar">
             <button class="btn ghost icon menu-btn" aria-label="Open menu" @onclick="() => NavOpen = !NavOpen"><Icon Name="menu" /></button>
             <button class="search-trigger" @onclick="() => PaletteOpen = true">
-                <Icon Name="search" /> Find a project <kbd>Ctrl K</kbd>
+                <Icon Name="search" /> @O.SearchLabel <kbd>Ctrl K</kbd>
             </button>
             <div class="spacer"></div>
             <button class="btn ghost icon" aria-label="@(Dark ? "Use light theme" : "Use dark theme")" title="@(Dark ? "Light theme" : "Dark theme")" @onclick="ToggleTheme">
@@ -66,7 +87,7 @@
     </div>
 </div>
 
-<CommandPalette @bind-Open="PaletteOpen" />
+<SearchPalette @bind-Open="PaletteOpen" />
 <Toaster />
 
 <div id="blazor-error-ui" data-nosnippet>
@@ -76,20 +97,21 @@
 </div>
 
 @code {
+    private KitOptions O => Options.Value;
     private bool NavOpen;
     private bool PaletteOpen;
     private bool Dark;
-    private DotNetObjectReference<MainLayout>? _self;
+    private DotNetObjectReference<KitLayout>? _self;
 
     protected override void OnInitialized() => Nav.LocationChanged += OnNav;
-    private void OnNav(object? s, Microsoft.AspNetCore.Components.Routing.LocationChangedEventArgs e) { NavOpen = false; }
+    private void OnNav(object? s, LocationChangedEventArgs e) { NavOpen = false; }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
         if (!firstRender) return;
         _self = DotNetObjectReference.Create(this);
-        await JS.InvokeVoidAsync("rpts.hookPalette", _self);
-        Dark = await JS.InvokeAsync<string>("rpts.theme") == "dark";
+        await JS.InvokeVoidAsync("kit.hookPalette", _self);
+        Dark = await JS.InvokeAsync<string>("kit.theme") == "dark";
         StateHasChanged();
     }
 
@@ -103,7 +125,7 @@
     private async Task ToggleTheme()
     {
         Dark = !Dark;
-        await JS.InvokeVoidAsync("rpts.setTheme", Dark ? "dark" : "light");
+        await JS.InvokeVoidAsync("kit.setTheme", Dark ? "dark" : "light");
     }
 
     public void Dispose()

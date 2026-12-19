@@ -1,21 +1,21 @@
-// Small browser helpers for RPTS.
-window.rpts = {
+// Small browser helpers shared by every tracker.
+window.kit = {
     theme: function () { return document.documentElement.dataset.theme || 'light'; },
     setTheme: function (t) {
         document.documentElement.dataset.theme = t;
-        try { localStorage.setItem('rpts-theme', t); } catch (e) { }
+        try { localStorage.setItem('kit-theme', t); } catch (e) { }
     },
     // Ctrl+K / Cmd+K / "/" opens project search.
     hookPalette: function (dotnet) {
-        if (window.__rptsPalette) document.removeEventListener('keydown', window.__rptsPalette);
-        window.__rptsPalette = function (e) {
+        if (window.__kitPalette) document.removeEventListener('keydown', window.__kitPalette);
+        window.__kitPalette = function (e) {
             var typing = /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement && document.activeElement.tagName);
             if ((e.key === 'k' && (e.ctrlKey || e.metaKey)) || (e.key === '/' && !typing)) {
                 e.preventDefault();
                 dotnet.invokeMethodAsync('OpenPalette');
             }
         };
-        document.addEventListener('keydown', window.__rptsPalette);
+        document.addEventListener('keydown', window.__kitPalette);
     },
     focus: function (id) { var el = document.getElementById(id); if (el) { el.focus(); if (el.select) el.select(); } },
     scrollTop: function () { window.scrollTo({ top: 0 }); },

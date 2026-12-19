@@ -144,4 +144,13 @@ public static class HealthText
         Health.Pending => "pending",
         _ => "idle",
     };
+
+    /// <summary>Colour of the kit's progress bar (&lt;Road&gt;) for this health.</summary>
+    public static string RoadTone(this Health h) => h switch
+    {
+        Health.AtRisk => "risk",
+        Health.Overdue => "late",
+        Health.Completed => "done",
+        _ => "",
+    };
 }

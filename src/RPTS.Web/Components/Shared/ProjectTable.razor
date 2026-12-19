@@ -45,7 +45,7 @@
                     <td class="hide-sm">
                         @if (m.TaskCount > 0 || m.TimeElapsedPct > 0)
                         {
-                            <Road Work="m.WorkPct" Time="m.TimeElapsedPct" Health="m.Health" />
+                            <Road Work="m.WorkPct" Time="m.TimeElapsedPct" Tone="@m.Health.RoadTone()" />
                             <div class="muted num" style="font-size:12px;margin-top:4px">Work @m.WorkPct.ToString("0")%, time @Math.Min(m.TimeElapsedPct, 999).ToString("0")%</div>
                         }
                         else

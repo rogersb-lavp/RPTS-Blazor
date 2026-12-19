@@ -1,17 +1,19 @@
-@inject Portfolio Portfolio
+@inject ISearchProvider Search
+@inject IOptions<KitOptions> Options
 @inject NavigationManager Nav
 @inject IJSRuntime JS
 
+@* Ctrl+K search. What it finds comes from the app's ISearchProvider. *@
 @if (Open)
 {
     <div class="scrim" @onclick="Close">
-        <div class="palette" role="dialog" aria-modal="true" aria-label="Find a project" @onclick:stopPropagation="true">
-            <input id="palette-input" placeholder="Find a project by number, name, PI or SAC chair" autocomplete="off"
+        <div class="palette" role="dialog" aria-modal="true" aria-label="@Options.Value.SearchLabel" @onclick:stopPropagation="true">
+            <input id="palette-input" placeholder="@Options.Value.SearchPlaceholder" autocomplete="off"
                    @bind="Query" @bind:event="oninput" @bind:after="Filter" @onkeydown="Key" />
             <ul>
                 @if (Results.Count == 0)
                 {
-                    <li><div class="empty">No projects match “@Query”.</div></li>
+                    <li><div class="empty">Nothing matches “@Query”.</div></li>
                 }
                 @for (var i = 0; i < Results.Count; i++)
                 {
@@ -21,7 +23,10 @@
                         <button class="@(idx == Sel ? "sel" : "")" @onclick="() => Go(r)" @onmouseover="() => Sel = idx">
                             <span class="c">@r.Code</span>
                             <span class="n">@r.Name</span>
-                            <HealthBadge Value="r.Metrics.Health" />
+                            @if (r.StatusLabel is not null)
+                            {
+                                <StatusMark Css="@r.StatusCss" Label="@r.StatusLabel" />
+                            }
                         </button>
                     </li>
                 }
@@ -35,51 +40,27 @@
     [Parameter] public bool Open { get; set; }
     [Parameter] public EventCallback<bool> OpenChanged { get; set; }
     private string Query = "";
-    private List<ProjectItem> Results = [];
-    private IReadOnlyList<ProjectItem> All = [];
+    private IReadOnlyList<SearchHit> Results = [];
     private int Sel;
     private bool _focus;
 
     protected override async Task OnParametersSetAsync()
     {
         if (!Open) return;
-        All = await Portfolio.AllAsync();
         Query = "";
-        Filter();
+        await Filter();
         _focus = true;
     }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        if (_focus && Open) { _focus = false; await JS.InvokeVoidAsync("rpts.focus", "palette-input"); }
+        if (_focus && Open) { _focus = false; await JS.InvokeVoidAsync("kit.focus", "palette-input"); }
     }
 
-    private void Filter()
+    private async Task Filter()
     {
-        var q = Query.Trim();
-        IEnumerable<ProjectItem> r = All;
-        if (q.Length > 0)
-        {
-            r = All.Select(p => (p, s: Score(p, q))).Where(x => x.s > 0).OrderByDescending(x => x.s).Select(x => x.p);
-        }
-        else
-        {
-            r = All.Where(p => p.Metrics.IsActive).OrderBy(p => p.Code);
-        }
-        Results = r.Take(12).ToList();
+        Results = await Search.SearchAsync(Query.Trim(), 12);
         Sel = 0;
-    }
-
-    private static int Score(ProjectItem p, string q)
-    {
-        var s = 0;
-        if (p.Number.StartsWith(q, StringComparison.OrdinalIgnoreCase) || p.Code.StartsWith(q, StringComparison.OrdinalIgnoreCase)) s += 100;
-        else if (p.Code.Contains(q, StringComparison.OrdinalIgnoreCase)) s += 60;
-        if (p.Name.Contains(q, StringComparison.OrdinalIgnoreCase)) s += 40;
-        if (p.PI.Contains(q, StringComparison.OrdinalIgnoreCase)) s += 30;
-        if (p.Sac.Contains(q, StringComparison.OrdinalIgnoreCase)) s += 20;
-        if (s > 0 && p.Metrics.IsActive) s += 5;
-        return s;
     }
 
     private async Task Key(KeyboardEventArgs e)
@@ -93,10 +74,10 @@
         }
     }
 
-    private async Task Go(ProjectItem p)
+    private async Task Go(SearchHit h)
     {
         await Close();
-        Nav.NavigateTo($"/projects/{p.Id}");
+        Nav.NavigateTo(h.Href);
     }
 
     private Task Close() => OpenChanged.InvokeAsync(false);

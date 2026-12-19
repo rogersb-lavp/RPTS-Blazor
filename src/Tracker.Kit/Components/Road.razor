@@ -1,4 +1,4 @@
-@* Work done is the bar; the dark tick is where the calendar says the project should be. *@
+@* Work done is the bar; the dark tick is where the calendar says the work should be. *@
 <div class="road @Css" role="img" aria-label="@($"{Work:0}% of work done, {Time:0}% of time used")" title="@($"Work {Work:0}%, time {Time:0}%")">
     <div class="work" style="width:@Pct(Work)"></div>
     @if (ShowTime)
@@ -9,9 +9,10 @@
 @code {
     [Parameter] public double Work { get; set; }
     [Parameter] public double Time { get; set; }
-    [Parameter] public Health Health { get; set; }
+    /// <summary>Colour of the bar: "risk", "late", "done", or empty for normal.</summary>
+    [Parameter] public string? Tone { get; set; }
     [Parameter] public bool ShowTime { get; set; } = true;
 
-    private string Css => Health switch { Health.AtRisk => "risk", Health.Overdue => "late", Health.Completed => "done", _ => "" };
+    private string Css => Tone ?? "";
     private static string Pct(double v) => $"{Math.Clamp(v, 0, 100).ToString("0.#", System.Globalization.CultureInfo.InvariantCulture)}%";
 }
