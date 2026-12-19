@@ -1,0 +1,89 @@
+@page "/designs/new"
+@inject IDesignStore Store
+@inject NavigationManager Nav
+@inject Toasts Toasts
+
+<PageTitle>New design · Design Tracker</PageTitle>
+
+<div class="crumbs"><a href="/designs">Designs</a> / New design</div>
+<div class="page-head">
+    <div class="titles">
+        <h1>New design</h1>
+        <p>Start with the basics. Notes, requirements, the BOM and everything else are added on the design's own page.</p>
+    </div>
+</div>
+
+<section class="panel">
+    <div class="panel-body">
+        <div class="form-grid">
+            <div class="field wide">
+                <label for="name">Name</label>
+                <input id="name" class="input @(ShowErrors && string.IsNullOrWhiteSpace(D.Name) ? "invalid" : "")" @bind="D.Name" placeholder="e.g. Automotive rear-view camera module" />
+                @if (ShowErrors && string.IsNullOrWhiteSpace(D.Name))
+                {
+                    <span class="err">Give the design a name.</span>
+                }
+            </div>
+            <div class="field">
+                <label for="num">Number</label>
+                <input id="num" class="input" @bind="D.Number" placeholder="Leave empty to number it for you" />
+            </div>
+            <div class="field">
+                <label for="rev">Revision</label>
+                <input id="rev" class="input" @bind="D.Revision" />
+            </div>
+            <div class="field">
+                <label for="stage">Stage</label>
+                <select id="stage" class="input" @bind="D.Stage">
+                    @foreach (var s in Enum.GetValues<Stage>())
+                    {
+                        <option value="@s">@s.Label()</option>
+                    }
+                </select>
+            </div>
+            <div class="field">
+                <label for="owner">Owner</label>
+                <input id="owner" class="input" @bind="D.Owner" />
+            </div>
+            <div class="field">
+                <label for="start">Start date</label>
+                <input id="start" class="input" type="date" @bind="D.StartDate" />
+            </div>
+            <div class="field">
+                <label for="target">Target date</label>
+                <input id="target" class="input" type="date" @bind="D.TargetDate" />
+            </div>
+            <div class="field">
+                <label for="budget">Budget ($)</label>
+                <input id="budget" class="input money" type="number" step="0.01" @bind="D.Budget" />
+            </div>
+            <div class="field">
+                <label for="qty">Units per build</label>
+                <input id="qty" class="input" type="number" min="1" @bind="D.BuildQty" />
+            </div>
+            <div class="field wide">
+                <label for="sum">Summary</label>
+                <textarea id="sum" class="input" rows="3" @bind="D.Summary" placeholder="What it is and what it's for, in a sentence or two"></textarea>
+            </div>
+        </div>
+        <div style="display:flex;gap:10px;margin-top:20px">
+            <button class="btn primary" @onclick="Create" disabled="@Saving"><Icon Name="check" /> Create design</button>
+            <a class="btn" href="/designs">Cancel</a>
+        </div>
+    </div>
+</section>
+
+@code {
+    private readonly Design D = new() { StartDate = DateTime.Today, Owner = "" };
+    private bool ShowErrors, Saving;
+
+    private async Task Create()
+    {
+        ShowErrors = true;
+        if (string.IsNullOrWhiteSpace(D.Name)) return;
+        Saving = true;
+        var id = await Store.AddAsync(D);
+        Toasts.Show($"Created {D.Number}.");
+        Nav.NavigateTo($"/designs/{id}");
+    }
+}

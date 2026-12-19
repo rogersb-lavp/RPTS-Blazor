@@ -1,0 +1,212 @@
+@page "/"
+@inject IDesignStore Store
+@inject ISupplierStore Suppliers
+
+<PageTitle>Dashboard · Design Tracker</PageTitle>
+
+@if (Items is null)
+{
+    <p class="muted">Loading designs…</p>
+    return;
+}
+
+<div class="page-head">
+    <div class="titles">
+        <h1>Design Dashboard</h1>
+        <p>As of @Today.ToString("MMMM d, yyyy").</p>
+    </div>
+    <div class="actions">
+        <a class="btn primary" href="/designs/new"><Icon Name="plus" /> New design</a>
+    </div>
+</div>
+
+<div class="dms" role="status" aria-label="Design status">
+    <div class="line small">Designs in progress</div>
+    <div class="line">@Active.Count active @(Active.Count == 1 ? "design" : "designs")<span class="gap"></span>@PartsAtRisk @(PartsAtRisk == 1 ? "part" : "parts") to watch</div>
+    <div class="line">
+        @if (LateFollowUps > 0)
+        {
+            <span class="bad">@LateFollowUps follow-up@(LateFollowUps == 1 ? "" : "s") overdue</span>
+        }
+        else
+        {
+            <span>No follow-ups overdue</span>
+        }
+        <span class="gap"></span>@DueSoon.Count due this week
+    </div>
+</div>
+
+<div style="height:18px"></div>
+
+<div class="stats">
+    <div class="stat">
+        <div class="v num">@Active.Count</div>
+        <div class="l">Active designs</div>
+        <div class="sub">@Items.Count(i => i.D.Stage == Stage.Production) in production, @Items.Count(i => i.D.Stage == Stage.OnHold) on hold</div>
+    </div>
+    <div class="stat">
+        <div class="v num">@Money(Active.Sum(i => i.M.BuildCost))</div>
+        <div class="l">Parts for the next builds</div>
+        <div class="sub">BOM cost × build quantity, active designs</div>
+    </div>
+    <div class="stat">
+        <div class="v num">@Money(Active.Sum(i => i.D.Spent))</div>
+        <div class="l">Spent so far</div>
+        <div class="sub">of @Money(Active.Sum(i => i.D.Budget)) budgeted</div>
+    </div>
+    <div class="stat">
+        <div class="v num">@ReqVerified of @ReqTotal</div>
+        <div class="l">Requirements verified</div>
+        <div class="sub">Across active designs</div>
+    </div>
+</div>
+
+<div style="height:18px"></div>
+
+<section class="panel">
+    <div class="panel-head"><h2>Where each design is</h2><span class="aside">Click a design to open it</span></div>
+    <div class="panel-body">
+        <div class="pipeline">
+            @foreach (var s in Labels.Line)
+            {
+                var here = Items.Where(i => i.D.Stage == s).ToList();
+                <div class="pipe-col @(here.Count > 0 ? "has" : "")">
+                    <div class="pipe-head">@s.Label() <span class="n">@here.Count</span></div>
+                    @foreach (var i in here)
+                    {
+                        <a class="pipe-card" href="/designs/@i.D.Id">
+                            <span class="c">@($"{i.D.Number}, Rev {i.D.Revision}")</span>
+                            <span class="t">@i.D.Name</span>
+                            <StatusMark Css="@i.M.Health.Css()" Label="@i.M.Health.Label()" />
+                        </a>
+                    }
+                </div>
+            }
+        </div>
+    </div>
+</section>
+
+<div style="height:18px"></div>
+
+<div class="grid cols-12">
+    <section class="panel span-7">
+        <div class="panel-head"><h2>Needs attention</h2></div>
+        <div class="panel-body" style="padding-top:8px">
+            @if (Attention.Count == 0)
+            {
+                <div class="empty"><h3>Every active design is on track</h3><p>Designs show here when they pass their target date, use an obsolete part, or fall behind.</p></div>
+            }
+            else
+            {
+                <div class="table-wrap">
+                    <table class="data compact">
+                        <thead><tr><th>Design</th><th>Why</th><th>Health</th></tr></thead>
+                        <tbody>
+                            @foreach (var i in Attention)
+                            {
+                                <tr>
+                                    <td class="name"><a href="/designs/@i.D.Id">@i.D.Number</a><div class="muted" style="font-size:13px;font-weight:500">@i.D.Name</div></td>
+                                    <td style="font-size:13.5px">@string.Join("; ", i.M.Reasons)</td>
+                                    <td><StatusMark Css="@i.M.Health.Css()" Label="@i.M.Health.Label()" /></td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+        </div>
+    </section>
+
+    <section class="panel span-5 flush">
+        <div class="panel-head"><h2>Follow-ups</h2><span class="aside">Overdue and next 7 days</span></div>
+        <div class="panel-body">
+            @if (DueSoon.Count == 0)
+            {
+                <div class="empty">No supplier follow-ups due.</div>
+            }
+            else
+            {
+                <ul class="list">
+                    @foreach (var f in DueSoon)
+                    {
+                        <li>
+                            <div class="when"><b>@f.C.FollowUp!.Value.Day</b><span>@f.C.FollowUp.Value.ToString("MMM")</span></div>
+                            <div class="what">
+                                <a href="/designs/@f.D.Id?tab=talk">@f.D.Number</a>
+                                @if (f.C.FollowUp.Value < Today)
+                                {
+                                    <span class="tag warn">Overdue</span>
+                                }
+                                <div>@f.C.With@(SupplierName(f.C.SupplierId) is { } n ? $", {n}" : ""): @f.C.Summary</div>
+                            </div>
+                        </li>
+                    }
+                </ul>
+            }
+        </div>
+    </section>
+
+    <section class="panel span-12">
+        <div class="panel-head"><h2>Parts to watch</h2><span class="aside">Obsolete, not for new designs, or a lead time of @DesignMetrics.LongLeadWeeks weeks or more</span></div>
+        <div class="panel-body" style="padding-top:8px">
+            @if (Watch.Count == 0)
+            {
+                <div class="empty">No parts to watch.</div>
+            }
+            else
+            {
+                <div class="table-wrap">
+                    <table class="data compact">
+                        <thead><tr><th>Part</th><th>Description</th><th>Design</th><th>Supplier</th><th class="right">Lead time</th><th>Lifecycle</th></tr></thead>
+                        <tbody>
+                            @foreach (var w in Watch)
+                            {
+                                <tr>
+                                    <td class="code">@w.B.Mpn</td>
+                                    <td>@w.B.Description</td>
+                                    <td><a href="/designs/@w.D.Id?tab=bom">@w.D.Number</a></td>
+                                    <td>@SupplierName(w.B.SupplierId)</td>
+                                    <td class="right num @(w.B.LeadTimeWeeks >= DesignMetrics.LongLeadWeeks ? "warn-text" : "")">@(w.B.LeadTimeWeeks is { } lt ? $"{lt} wk" : "")</td>
+                                    <td class="@(w.B.Lifecycle is Lifecycle.Obsolete or Lifecycle.NotForNewDesigns ? "bad-text" : "")">@w.B.Lifecycle.Label()</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+        </div>
+    </section>
+</div>
+
+@code {
+    private sealed record Item(Design D, DesignMetrics M);
+    private List<Item>? Items;
+    private List<Item> Active = [], Attention = [];
+    private List<(Design D, Conversation C)> DueSoon = [];
+    private List<(Design D, BomLine B)> Watch = [];
+    private List<Supplier> SupplierList = [];
+    private int PartsAtRisk, LateFollowUps, ReqVerified, ReqTotal;
+    private readonly DateTime Today = DateTime.Today;
+
+    protected override async Task OnInitializedAsync()
+    {
+        SupplierList = await Suppliers.ListAsync();
+        Items = (await Store.ListAsync()).Select(d => new Item(d, DesignMetrics.For(d))).OrderBy(i => i.D.Number).ToList();
+        Active = Items.Where(i => i.D.Stage is not (Stage.Production or Stage.OnHold)).ToList();
+        Attention = Active.Where(i => i.M.Health is DesignHealth.Late or DesignHealth.AtRisk or DesignHealth.Watch)
+            .OrderByDescending(i => i.M.Health).ToList();
+        PartsAtRisk = Active.Sum(i => i.M.PartsAtRisk);
+        ReqVerified = Active.Sum(i => i.M.ReqVerified);
+        ReqTotal = Active.Sum(i => i.M.ReqTotal);
+        DueSoon = Items.SelectMany(i => i.D.Conversations.Select(c => (i.D, c)))
+            .Where(x => !x.c.Done && x.c.FollowUp is { } f && f <= Today.AddDays(7))
+            .OrderBy(x => x.c.FollowUp).ToList();
+        LateFollowUps = DueSoon.Count(x => x.C.FollowUp < Today);
+        Watch = Active.SelectMany(i => i.D.Bom.Select(b => (i.D, b)))
+            .Where(x => x.b.Lifecycle is Lifecycle.Obsolete or Lifecycle.NotForNewDesigns || x.b.LeadTimeWeeks >= DesignMetrics.LongLeadWeeks)
+            .OrderBy(x => x.b.Lifecycle is Lifecycle.Obsolete or Lifecycle.NotForNewDesigns ? 0 : 1).ThenByDescending(x => x.b.LeadTimeWeeks).ToList();
+    }
+
+    private string? SupplierName(int? id) => SupplierList.FirstOrDefault(s => s.Id == id)?.Company;
+    private static string Money(decimal v) => v >= 10000 ? $"${v / 1000:0.#}K" : v.ToString("C0", System.Globalization.CultureInfo.GetCultureInfo("en-US"));
+}

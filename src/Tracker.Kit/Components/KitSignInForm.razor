@@ -1,0 +1,67 @@
+@using Tracker.Kit.Auth
+@inject IOptions<KitOptions> Options
+
+@* The sign-in screen for kit apps: art panel on the left, form on the right.
+   Use it from a page:  @page "/login"  @attribute [AllowAnonymous]  @attribute [ExcludeFromInteractiveRouting]  @layout EmptyLayout *@
+<div class="signin">
+    <section class="signin-art">
+        <a class="brand" href="/" style="padding:0">
+            <div>
+                <div class="brand-name">@Options.Value.AppName</div>
+                <div class="brand-sub">@Org</div>
+            </div>
+        </a>
+        <div>
+            <h1>@Headline</h1>
+            <p>@Blurb</p>
+        </div>
+        <div style="font-size:13px;color:#9ba6a2">@Footer</div>
+    </section>
+
+    <section class="signin-form">
+        <form method="post" action="/account/login" data-enhance="false">
+            <AntiforgeryToken />
+            <input type="hidden" name="returnUrl" value="@ReturnUrl" />
+            <div>
+                <h2>Sign in</h2>
+            </div>
+            @if (SignedOutQuery == "1")
+            {
+                <div class="notice good" role="status">You are signed out.</div>
+            }
+            @if (!string.IsNullOrEmpty(Error))
+            {
+                <div class="notice error" role="alert">@Error</div>
+            }
+            @if (DemoHint is not null)
+            {
+                <div class="notice warn">@DemoHint</div>
+            }
+            <div class="field">
+                <label for="login">Login</label>
+                <input class="input" id="login" name="login" value="@LoginName" autocomplete="username" required autofocus />
+            </div>
+            <div class="field">
+                <label for="password">Password</label>
+                <input class="input" id="password" name="password" type="password" autocomplete="current-password" required />
+            </div>
+            <label class="check"><input type="checkbox" name="remember" value="true" /> Keep me signed in on this computer</label>
+            <button class="btn primary" type="submit">Sign in</button>
+        </form>
+    </section>
+</div>
+
+@code {
+    [Parameter] public string Org { get; set; } = "";
+    [Parameter] public string Headline { get; set; } = "";
+    [Parameter] public string Blurb { get; set; } = "";
+    [Parameter] public string Footer { get; set; } = "";
+    [Parameter] public string? DemoHint { get; set; }
+
+    [SupplyParameterFromQuery] public string? Error { get; set; }
+    [SupplyParameterFromQuery(Name = "login")] public string? LoginName { get; set; }
+    [SupplyParameterFromQuery(Name = "returnUrl")] public string? ReturnUrlQuery { get; set; }
+    [SupplyParameterFromQuery(Name = "signedOut")] public string? SignedOutQuery { get; set; }
+
+    private string ReturnUrl => KitSignIn.IsLocal(ReturnUrlQuery) ? ReturnUrlQuery! : "/";
+}

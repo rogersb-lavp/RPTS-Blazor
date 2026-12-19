@@ -1,0 +1,132 @@
+@page "/suppliers"
+@inject ISupplierStore Store
+@inject IDesignStore Designs
+@inject Toasts Toasts
+
+<PageTitle>Suppliers · Design Tracker</PageTitle>
+
+<div class="page-head">
+    <div class="titles">
+        <h1>Suppliers and contacts</h1>
+        <p>Shared by every design. BOM lines and conversations point to these companies.</p>
+    </div>
+    <div class="actions">
+        <button class="btn primary" @onclick="AddSupplier"><Icon Name="plus" /> Add supplier</button>
+    </div>
+</div>
+
+@if (List is null)
+{
+    <p class="muted">Loading…</p>
+    return;
+}
+
+<div class="toolbar">
+    <div class="grow input-wrap">
+        <span class="prefix"><Icon Name="search" Size="15" /></span>
+        <input class="input" placeholder="Search companies and people" @bind="Q" @bind:event="oninput" aria-label="Search suppliers" />
+    </div>
+</div>
+
+<div class="supplier-grid">
+    @foreach (var s in Shown)
+    {
+        var uses = PartsBy(s.Id);
+        var talks = TalksWith(s.Id);
+        <section class="panel">
+            <div class="panel-head">
+                <h2>@(string.IsNullOrWhiteSpace(s.Company) ? "New supplier" : s.Company)</h2>
+                <span class="aside">@($"{uses} part{(uses == 1 ? "" : "s")}, {talks.Count} conversation{(talks.Count == 1 ? "" : "s")}")</span>
+            </div>
+            <div class="panel-body">
+                <div class="form-grid" style="grid-template-columns:repeat(auto-fill,minmax(180px,1fr))">
+                    <div class="field"><label>Company</label><input class="input cell" @bind="s.Company" @bind:after="() => Touch(s)" /></div>
+                    <div class="field"><label>Kind</label><input class="input cell" placeholder="Distributor, manufacturer…" @bind="s.Kind" @bind:after="() => Touch(s)" /></div>
+                    <div class="field wide"><label>Website</label><input class="input cell" placeholder="https://" @bind="s.Website" @bind:after="() => Touch(s)" /></div>
+                    <div class="field wide"><label>Notes</label><textarea class="input cell" rows="2" @bind="s.Notes" @bind:after="() => Touch(s)"></textarea></div>
+                </div>
+
+                <h3 class="sub-h">Contacts</h3>
+                @foreach (var c in s.Contacts)
+                {
+                    <div class="contact-row">
+                        <input class="input cell" placeholder="Name" @bind="c.Name" @bind:after="() => Touch(s)" aria-label="Name" />
+                        <input class="input cell" placeholder="Role" @bind="c.Role" @bind:after="() => Touch(s)" aria-label="Role" />
+                        <input class="input cell" placeholder="Email" @bind="c.Email" @bind:after="() => Touch(s)" aria-label="Email" />
+                        <input class="input cell" placeholder="Phone" @bind="c.Phone" @bind:after="() => Touch(s)" aria-label="Phone" />
+                        <div class="acts">
+                            @if (!string.IsNullOrWhiteSpace(c.Email))
+                            {
+                                <a class="btn ghost icon" href="mailto:@c.Email" title="Email @c.Name" aria-label="Email @c.Name"><Icon Name="mail" Size="16" /></a>
+                            }
+                            <button class="btn ghost icon" title="Remove contact" aria-label="Remove contact" @onclick="() => { s.Contacts.Remove(c); Touch(s); }"><Icon Name="trash" Size="16" /></button>
+                        </div>
+                    </div>
+                }
+                <button class="btn sm" style="margin-top:8px" @onclick="() => { s.Contacts.Add(new Contact()); Touch(s); }"><Icon Name="plus" /> Add contact</button>
+
+                @if (talks.Count > 0)
+                {
+                    <h3 class="sub-h">Recent conversations</h3>
+                    <ul class="mini-list">
+                        @foreach (var t in talks.Take(4))
+                        {
+                            <li><span class="muted">@t.C.Date.ToString("MMM d")</span>&nbsp; <a href="/designs/@t.D.Id?tab=talk">@t.D.Number</a>&nbsp; @($"{t.C.With}: {t.C.Summary}")</li>
+                        }
+                    </ul>
+                }
+
+                @if (Changed.Contains(s.Id))
+                {
+                    <div style="display:flex;gap:8px;margin-top:14px">
+                        <button class="btn primary sm" @onclick="() => Save(s)"><Icon Name="check" /> Save @(string.IsNullOrWhiteSpace(s.Company) ? "supplier" : s.Company)</button>
+                    </div>
+                }
+            </div>
+        </section>
+    }
+</div>
+
+@code {
+    private List<Supplier>? List;
+    private List<Design> AllDesigns = [];
+    private readonly HashSet<int> Changed = [];
+    private string Q = "";
+
+    private IEnumerable<Supplier> Shown => (List ?? []).Where(s => Q.Length == 0
+        || s.Company.Contains(Q, StringComparison.OrdinalIgnoreCase)
+        || s.Contacts.Any(c => c.Name.Contains(Q, StringComparison.OrdinalIgnoreCase)));
+
+    protected override async Task OnInitializedAsync()
+    {
+        List = (await Store.ListAsync()).Select(Copy.Deep).ToList();
+        AllDesigns = await Designs.ListAsync();
+    }
+
+    private int PartsBy(int id) => AllDesigns.Sum(d => d.Bom.Count(b => b.SupplierId == id));
+    private List<(Design D, Conversation C)> TalksWith(int id) =>
+        AllDesigns.SelectMany(d => d.Conversations.Where(c => c.SupplierId == id).Select(c => (d, c))).OrderByDescending(x => x.c.Date).ToList();
+
+    private void Touch(Supplier s) => Changed.Add(s.Id);
+
+    private async Task AddSupplier()
+    {
+        var s = new Supplier { Company = "" };
+        s.Id = await Store.AddAsync(Copy.Deep(s));
+        List!.Insert(0, s);
+        Changed.Add(s.Id);
+    }
+
+    private async Task Save(Supplier s)
+    {
+        await Store.UpdateAsync(Copy.Deep(s));
+        var fresh = await Store.GetAsync(s.Id);
+        if (fresh is not null)
+        {
+            var i = List!.FindIndex(x => x.Id == s.Id);
+            List[i] = Copy.Deep(fresh);
+        }
+        Changed.Remove(s.Id);
+        Toasts.Show($"Saved {(string.IsNullOrWhiteSpace(s.Company) ? "supplier" : s.Company)}.");
+    }
+}

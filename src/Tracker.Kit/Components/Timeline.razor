@@ -1,0 +1,84 @@
+@* A schedule: bars (fill = % complete) and milestone diamonds, with today marked.
+   Each app turns its own tasks into TimelineRow items. *@
+@if (Rows.Count == 0)
+{
+    <div class="empty"><h3>No schedule yet</h3><p>@EmptyText</p></div>
+}
+else
+{
+    <div class="gantt" style="--g-label:@(LabelWidth)px">
+        <div class="gantt-scale">
+            @foreach (var t in Ticks)
+            {
+                <span style="left:@P(t.Date)">@t.Text</span>
+            }
+        </div>
+        <div class="gantt-rows">
+            <div style="position:absolute;inset:0 0 0 @(LabelWidth)px;pointer-events:none">
+                @foreach (var t in Ticks)
+                {
+                    <div class="gantt-grid" style="left:@P(t.Date)"></div>
+                }
+                @if (Today >= From && Today <= To)
+                {
+                    <div class="gantt-today" style="left:@P(Today)"><b>Today</b></div>
+                }
+            </div>
+            @foreach (var r in Rows)
+            {
+                <div class="gantt-row">
+                    <div class="gantt-label" title="@r.Label">
+                        @r.Label
+                        <small class="muted">@r.Sub</small>
+                    </div>
+                    <div class="gantt-lane">
+                        @if (r.Milestone)
+                        {
+                            <div class="gantt-ms @(r.Done ? "done" : r.Late ? "late" : "")" style="left:@P(r.Start)" title="@r.Sub"></div>
+                        }
+                        else
+                        {
+                            <div class="gantt-bar @(r.Late ? "behind" : "")" style="left:@P(r.Start);width:@W(r.Start, r.End)" title="@r.Sub">
+                                <div class="fill" style="width:@(Math.Clamp(r.Pct, 0, 100).ToString("0", Inv))%"></div>
+                            </div>
+                        }
+                    </div>
+                </div>
+            }
+        </div>
+    </div>
+}
+
+@code {
+    [Parameter, EditorRequired] public IReadOnlyList<TimelineRow> Rows { get; set; } = [];
+    [Parameter] public DateTime? From0 { get; set; }
+    [Parameter] public DateTime? To0 { get; set; }
+    [Parameter] public int LabelWidth { get; set; } = 260;
+    [Parameter] public string EmptyText { get; set; } = "Add items with start and end dates to see the timeline.";
+
+    private static readonly System.Globalization.CultureInfo Inv = System.Globalization.CultureInfo.InvariantCulture;
+    private List<(DateTime Date, string Text)> Ticks = [];
+    private DateTime From, To, Today = DateTime.Today;
+
+    protected override void OnParametersSet()
+    {
+        if (Rows.Count == 0) return;
+        From = Rows.Min(r => r.Start);
+        To = Rows.Max(r => r.End);
+        if (From0 is { } a && a < From) From = a;
+        if (To0 is { } b && b > To) To = b;
+        From = new DateTime(From.Year, From.Month, 1);
+        To = new DateTime(To.Year, To.Month, 1).AddMonths(1);
+        if ((To - From).TotalDays < 60) To = From.AddDays(60);
+
+        Ticks = [];
+        var months = (To.Year - From.Year) * 12 + To.Month - From.Month;
+        var step = months <= 14 ? 1 : months <= 40 ? 3 : 6;
+        for (var d = From; d < To; d = d.AddMonths(step))
+            Ticks.Add((d, d.Month == 1 || d == From ? d.ToString("MMM yyyy") : d.ToString("MMM")));
+    }
+
+    private double Frac(DateTime d) => Math.Clamp((d - From).TotalDays / Math.Max(1, (To - From).TotalDays), 0, 1);
+    private string P(DateTime d) => (Frac(d) * 100).ToString("0.###", Inv) + "%";
+    private string W(DateTime a, DateTime b) => (Math.Max(0.6, (Frac(b) - Frac(a)) * 100)).ToString("0.###", Inv) + "%";
+}

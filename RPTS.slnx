@@ -4,5 +4,7 @@
     <Project Path="src/RPTS.Infrastructure/RPTS.Infrastructure.csproj" />
     <Project Path="src/RPTS.Web/RPTS.Web.csproj" />
     <Project Path="src/Tracker.Kit/Tracker.Kit.csproj" />
+    <Project Path="src/Designs.Core/Designs.Core.csproj" />
+    <Project Path="src/Designs.Web/Designs.Web.csproj" />
   </Folder>
 </Solution>

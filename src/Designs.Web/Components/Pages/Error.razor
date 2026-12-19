@@ -1,0 +1,15 @@
+@page "/Error"
+@attribute [AllowAnonymous]
+@using System.Diagnostics
+<PageTitle>Error · Design Tracker</PageTitle>
+<h1>Something went wrong</h1>
+<p>The Design Tracker could not finish that request. Try again; if it keeps happening, note the reference below.</p>
+@if (!string.IsNullOrEmpty(RequestId))
+{
+    <p class="muted">Reference: <code>@RequestId</code></p>
+}
+@code {
+    [CascadingParameter] private HttpContext? HttpContext { get; set; }
+    private string? RequestId;
+    protected override void OnInitialized() => RequestId = Activity.Current?.Id ?? HttpContext?.TraceIdentifier;
+}

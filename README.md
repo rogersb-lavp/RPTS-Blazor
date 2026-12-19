@@ -21,21 +21,48 @@ work done = Σ (task share of effort × task % complete); funds used = expended 
 
 ## Solution layout
 
+The solution is a **Tracker Kit** (the shared shell, look and components) plus apps built on it. RPTS is one app; the Design Tracker is another. Each app is published on its own, with its own address and data.
+
 ```
 RPTS.slnx
 src/
-  RPTS.Core/            Entities (same columns as the live tables), progress metrics, executive-summary math, demo data
+  Tracker.Kit/          Shared by every app: sidebar and top bar (KitLayout), Ctrl K search box, light/dark theme,
+                        kit.css look, icons, dials, progress bar, timeline, dialogs, toasts, simple cookie sign-in
+  RPTS.Core/            RPTS entities (same columns as the live tables), progress metrics, executive-summary math, demo data
   RPTS.Infrastructure/  SQL Server (EF Core), LinkBlue directory sign-in, Word and Excel report generators
     Reports/Legacy/     The MVC report code (QPR from 3901.docx, work plan from Generate4work.docx), ported intact
-  RPTS.Web/             Blazor Server app: pages, components, sign-in, file downloads
+  RPTS.Web/             RPTS app: pages, sign-in, file downloads; its name and menu are set in Program.cs
     Templates/          3901.docx and Generate4work.docx (same files as the MVC app; do not edit casually)
+  Designs.Core/         Design Tracker data and rules: designs, BOM, requirements, suppliers, conversations, files, builds
+  Designs.Web/          Design Tracker app (DTS): dashboard, designs, design page with tabs, suppliers
 ```
+
+### How an app plugs into the kit
+
+In the app's `Program.cs`:
+
+```csharp
+builder.Services.AddTrackerKit(o =>
+{
+    o.AppName = "DTS";
+    o.Subtitle = ["Design", "Tracking System"];
+    o.Nav = [ new("/", "dashboard", "Dashboard", ExactMatch: true), new("/designs", "chip", "Designs") ];
+    o.SearchLabel = "Find a design or part";
+});
+builder.Services.AddScoped<ISearchProvider, DesignSearch>();   // what Ctrl K finds
+```
+
+`Routes.razor` uses `DefaultLayout="typeof(KitLayout)"`, and `App.razor` links `_content/Tracker.Kit/kit.css` and `kit.js`. A new tracker (inspections, grants, …) is a new `X.Core` + `X.Web` pair that does the same.
 
 ## Run it in Visual Studio
 
 1. Open `RPTS.slnx` in Visual Studio 2026 (needed for .NET 10).
 2. Set **RPTS.Web** as the startup project and press F5.
 3. It starts in **demo mode** with invented projects. Sign in as `admin` or `pi`, password `demo`.
+
+### Run the Design Tracker
+
+Set **Designs.Web** as the startup project and press F5 (or run both: right-click the solution → Configure Startup Projects → Multiple). It starts with invented demo designs, parts and suppliers; sign in as `admin`, password `demo`. Changes last until the site restarts; a database store comes next.
 
 ## Use the live database
 

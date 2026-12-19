@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <!-- The Design Tracker: research notes, BOM, suppliers, files and builds for things you design. Runs on the Tracker Kit. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RootNamespace>Designs.Web</RootNamespace>
+    <BlazorDisableThrowNavigationException>true</BlazorDisableThrowNavigationException>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Tracker.Kit\Tracker.Kit.csproj" />
+    <ProjectReference Include="..\Designs.Core\Designs.Core.csproj" />
+  </ItemGroup>
+
+</Project>

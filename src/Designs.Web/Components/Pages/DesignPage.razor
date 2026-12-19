@@ -1,0 +1,572 @@
+@page "/designs/{Id:int}"
+@implements IDisposable
+@inject IDesignStore Store
+@inject ISupplierStore Suppliers
+@inject NavigationManager Nav
+@inject Toasts Toasts
+@inject IJSRuntime JS
+
+<PageTitle>@(D?.Number ?? "Design") · Design Tracker</PageTitle>
+
+@if (D is null)
+{
+    @if (Loaded)
+    {
+        <div class="empty"><h3>That design was not found</h3><p>It may have been deleted. <a href="/designs">Back to designs</a></p></div>
+    }
+    else
+    {
+        <p class="muted">Loading…</p>
+    }
+    return;
+}
+
+<div class="crumbs"><a href="/designs">Designs</a> / @D.Number</div>
+
+<div class="proj-head">
+    <div>
+        <div class="proj-code">
+            <span class="shield">@D.Number</span>
+            <span class="tag light">Rev @D.Revision</span>
+            <StatusMark Css="@M.Health.Css()" Label="@M.Health.Label()" />
+        </div>
+        <h1 class="proj-title">@D.Name</h1>
+        <div class="people">
+            <div><span>Owner</span> <b>@Or(D.Owner)</b></div>
+            <div><span>Stage</span> <b>@D.Stage.Label()</b></div>
+            <div><span>Target</span> <b>@(D.TargetDate?.ToString("MMM d, yyyy") ?? "Not set")</b></div>
+            <div><span>Last changed</span> <b>@D.LastChanged.ToString("MMM d, yyyy h:mm tt")</b></div>
+        </div>
+    </div>
+    <div class="actions" style="display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end">
+        <button class="btn danger icon" title="Delete design" aria-label="Delete design" @onclick="() => AskDelete = true"><Icon Name="trash" /></button>
+    </div>
+</div>
+
+<div class="tabs" role="tablist">
+    @foreach (var t in TabList)
+    {
+        <button role="tab" aria-selected="@(Tab == t.Key)" class="@(Tab == t.Key ? "on" : "")" @onclick="() => Tab = t.Key">
+            @t.Title
+            @if (t.Count > 0)
+            {
+                <span class="n">@t.Count</span>
+            }
+        </button>
+    }
+</div>
+
+@switch (Tab)
+{
+    case "overview":
+        @if (M.Reasons.Count > 0)
+        {
+            <div class="notice warn">
+                <b>Needs attention</b>
+                <ul class="reasons">
+                    @foreach (var r in M.Reasons)
+                    {
+                        <li>@r</li>
+                    }
+                </ul>
+            </div>
+        }
+        <div class="stages" role="group" aria-label="Stage">
+            @foreach (var s in Labels.Line)
+            {
+                var idx = Array.IndexOf(Labels.Line, s);
+                var cur = Array.IndexOf(Labels.Line, D.Stage);
+                <button class="stage @(s == D.Stage ? "on" : idx < cur && cur >= 0 ? "past" : "")" @onclick="() => SetStage(s)" title="Set stage to @s.Label()">
+                    <span class="dot"></span>@s.Label()
+                </button>
+            }
+            <button class="stage hold @(D.Stage == Stage.OnHold ? "on" : "")" @onclick="() => SetStage(Stage.OnHold)">On hold</button>
+        </div>
+        <div style="height:16px"></div>
+        <div class="dials four">
+            <Dial Value="M.WorkPct" Label="Work done" Sub="@($"{D.Tasks.Count(t => !t.Milestone)} tasks")" />
+            <Dial Value="M.TimePct" Label="Time used" Color="var(--asphalt)" Sub="@(D.TargetDate is { } td ? $"Target {td:MMM d}" : "No target date")" />
+            <Dial Value="@(M.ReqTotal == 0 ? 0 : 100.0 * M.ReqVerified / M.ReqTotal)" Label="Requirements verified" Color="var(--blue)" Sub="@($"{M.ReqVerified} of {M.ReqTotal}")" />
+            <Dial Value="@(D.Budget == 0 ? 0 : (double)(D.Spent / D.Budget * 100))" Label="Budget used" Color="var(--amber)" Sub="@($"{D.Spent.ToString("C0", Us)} of {D.Budget.ToString("C0", Us)}")" />
+        </div>
+        <div style="height:18px"></div>
+        <section class="panel">
+            <div class="panel-head"><h2>About this design</h2></div>
+            <div class="panel-body">
+                <div class="form-grid">
+                    <div class="field wide"><label>Name</label><input class="input" @bind="D.Name" @bind:after="Touch" /></div>
+                    <div class="field"><label>Number</label><input class="input" @bind="D.Number" @bind:after="Touch" /></div>
+                    <div class="field"><label>Revision</label><input class="input" @bind="D.Revision" @bind:after="Touch" /></div>
+                    <div class="field"><label>Owner</label><input class="input" @bind="D.Owner" @bind:after="Touch" /></div>
+                    <div class="field"><label>Start date</label><input class="input" type="date" @bind="D.StartDate" @bind:after="Touch" /></div>
+                    <div class="field"><label>Target date</label><input class="input" type="date" @bind="D.TargetDate" @bind:after="Touch" /></div>
+                    <div class="field"><label>Budget ($)</label><input class="input money" type="number" step="0.01" @bind="D.Budget" @bind:after="Touch" /></div>
+                    <div class="field"><label>Spent so far ($)</label><input class="input money" type="number" step="0.01" @bind="D.Spent" @bind:after="Touch" /></div>
+                    <div class="field"><label>Units per build</label><input class="input" type="number" min="1" @bind="D.BuildQty" @bind:after="Touch" /></div>
+                    <div class="field wide"><label>Summary</label><textarea class="input" rows="3" @bind="D.Summary" @bind:after="Touch"></textarea></div>
+                </div>
+            </div>
+        </section>
+        break;
+
+    case "notes":
+        <div class="tab-actions"><button class="btn primary sm" @onclick="AddNote"><Icon Name="plus" /> Add note</button></div>
+        @if (D.Notes.Count == 0)
+        {
+            <div class="empty"><h3>No research notes yet</h3><p>Write down what you looked at, what you decided and why.</p></div>
+        }
+        <div class="slot-list">
+            @foreach (var n in D.Notes.OrderByDescending(n => n.Date).ThenByDescending(n => n.Id))
+            {
+                <div class="slot">
+                    <div class="slot-head">
+                        <input class="input cell" type="date" style="width:160px" @bind="n.Date" @bind:after="Touch" aria-label="Date" />
+                        <input class="input cell grow" placeholder="Title" @bind="n.Title" @bind:after="Touch" aria-label="Title" />
+                        <button class="btn ghost icon" title="Delete note" aria-label="Delete note" @onclick="() => Remove(D.Notes, n)"><Icon Name="trash" /></button>
+                    </div>
+                    <textarea class="input" rows="3" placeholder="What you found or decided" @bind="n.Body" @bind:after="Touch" aria-label="Note"></textarea>
+                    <div class="form-grid" style="margin-top:10px">
+                        <div class="field"><label>Tags</label><input class="input cell" placeholder="e.g. sensor, power" @bind="n.Tags" @bind:after="Touch" /></div>
+                        <div class="field"><label>Link</label><input class="input cell" placeholder="https://" @bind="n.Link" @bind:after="Touch" /></div>
+                    </div>
+                </div>
+            }
+        </div>
+        break;
+
+    case "reqs":
+        <div class="tab-actions">
+            <span class="muted">@M.ReqVerified of @M.ReqTotal verified</span>
+            <button class="btn primary sm" @onclick="() => Add(D.Requirements, new Requirement())"><Icon Name="plus" /> Add requirement</button>
+        </div>
+        <div class="table-wrap">
+            <table class="data edit">
+                <thead><tr><th style="width:140px">Category</th><th>Requirement</th><th style="width:170px">Target</th><th style="width:80px">Verified</th><th style="width:200px">How it was verified</th><th style="width:44px"></th></tr></thead>
+                <tbody>
+                    @foreach (var r in D.Requirements)
+                    {
+                        <tr>
+                            <td><input class="input cell" @bind="r.Category" @bind:after="Touch" aria-label="Category" /></td>
+                            <td><input class="input cell" @bind="r.Text" @bind:after="Touch" aria-label="Requirement" /></td>
+                            <td><input class="input cell" @bind="r.Target" @bind:after="Touch" aria-label="Target" /></td>
+                            <td class="center"><input type="checkbox" class="cell-check" @bind="r.Verified" @bind:after="Touch" aria-label="Verified" /></td>
+                            <td><input class="input cell" @bind="r.VerifiedBy" @bind:after="Touch" aria-label="Verified by" /></td>
+                            <td><button class="btn ghost icon" title="Delete" aria-label="Delete requirement" @onclick="() => Remove(D.Requirements, r)"><Icon Name="trash" Size="16" /></button></td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+        break;
+
+    case "bom":
+        <div class="tab-actions">
+            <span class="muted">Per unit <b class="num">@M.UnitCost.ToString("C2", Us)</b>@($", {D.BuildQty} units ")<b class="num">@M.BuildCost.ToString("C2", Us)</b></span>
+            <button class="btn sm" @onclick="ExportBom"><Icon Name="download" /> Export CSV</button>
+            <button class="btn primary sm" @onclick="() => Add(D.Bom, new BomLine())"><Icon Name="plus" /> Add line</button>
+        </div>
+        <div class="table-wrap">
+            <table class="data edit bom">
+                <thead>
+                    <tr>
+                        <th style="width:96px">Ref</th><th style="width:150px">MPN</th><th style="width:150px">Maker</th><th>Description</th>
+                        <th style="width:64px" class="right">Qty</th><th style="width:96px" class="right">Unit $</th><th style="width:90px" class="right">Ext $</th>
+                        <th style="width:150px">Supplier</th><th style="width:70px" class="right">Lead wk</th><th style="width:150px">Lifecycle</th><th style="width:44px"></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var b in D.Bom)
+                    {
+                        var risk = b.Lifecycle is Lifecycle.Obsolete or Lifecycle.NotForNewDesigns;
+                        var slow = b.LeadTimeWeeks >= DesignMetrics.LongLeadWeeks;
+                        <tr class="@(risk ? "row-bad" : slow ? "row-warn" : "")">
+                            <td><input class="input cell" @bind="b.RefDes" @bind:after="Touch" aria-label="Reference designators" /></td>
+                            <td><input class="input cell mono" @bind="b.Mpn" @bind:after="Touch" aria-label="Manufacturer part number" /></td>
+                            <td><input class="input cell" @bind="b.Manufacturer" @bind:after="Touch" aria-label="Manufacturer" /></td>
+                            <td><input class="input cell" @bind="b.Description" @bind:after="Touch" aria-label="Description" /></td>
+                            <td><input class="input cell right" type="number" min="0" @bind="b.Qty" @bind:after="Touch" aria-label="Quantity" /></td>
+                            <td><input class="input cell right" type="number" step="0.01" min="0" @bind="b.UnitCost" @bind:after="Touch" aria-label="Unit cost" /></td>
+                            <td class="right num">@((b.Qty * b.UnitCost).ToString("0.00", Us))</td>
+                            <td>
+                                <select class="input cell" @bind="b.SupplierId" @bind:after="Touch" aria-label="Supplier">
+                                    <option value="">—</option>
+                                    @foreach (var s in SupplierList)
+                                    {
+                                        <option value="@s.Id">@s.Company</option>
+                                    }
+                                </select>
+                            </td>
+                            <td><input class="input cell right" type="number" min="0" @bind="b.LeadTimeWeeks" @bind:after="Touch" aria-label="Lead time in weeks" /></td>
+                            <td>
+                                <select class="input cell" @bind="b.Lifecycle" @bind:after="Touch" aria-label="Lifecycle">
+                                    @foreach (var l in Enum.GetValues<Lifecycle>())
+                                    {
+                                        <option value="@l">@l.Label()</option>
+                                    }
+                                </select>
+                            </td>
+                            <td><button class="btn ghost icon" title="Delete line" aria-label="Delete line" @onclick="() => Remove(D.Bom, b)"><Icon Name="trash" Size="16" /></button></td>
+                        </tr>
+                    }
+                </tbody>
+                @if (D.Bom.Count > 0)
+                {
+                    <tfoot>
+                        <tr><td colspan="6" class="right"><b>Cost per unit</b></td><td class="right num"><b>@M.UnitCost.ToString("0.00", Us)</b></td><td colspan="4"></td></tr>
+                    </tfoot>
+                }
+            </table>
+        </div>
+        <p class="muted" style="font-size:13px;margin-top:10px">Rows in red use a part that is obsolete or not for new designs; amber rows have a lead time of @DesignMetrics.LongLeadWeeks weeks or more.</p>
+        break;
+
+    case "talk":
+        <div class="tab-actions"><button class="btn primary sm" @onclick="AddTalk"><Icon Name="plus" /> Log a conversation</button></div>
+        <div class="table-wrap">
+            <table class="data edit">
+                <thead><tr><th style="width:150px">Date</th><th style="width:170px">Supplier</th><th style="width:150px">With</th><th style="width:110px">How</th><th>What was said</th><th style="width:150px">Follow up by</th><th style="width:60px">Done</th><th style="width:44px"></th></tr></thead>
+                <tbody>
+                    @foreach (var c in D.Conversations.OrderByDescending(c => c.Date))
+                    {
+                        var late = !c.Done && c.FollowUp is { } f && f < DateTime.Today;
+                        <tr class="@(late ? "row-warn" : "")">
+                            <td><input class="input cell" type="date" @bind="c.Date" @bind:after="Touch" aria-label="Date" /></td>
+                            <td>
+                                <select class="input cell" @bind="c.SupplierId" @bind:after="Touch" aria-label="Supplier">
+                                    <option value="">—</option>
+                                    @foreach (var s in SupplierList)
+                                    {
+                                        <option value="@s.Id">@s.Company</option>
+                                    }
+                                </select>
+                            </td>
+                            <td><input class="input cell" @bind="c.With" @bind:after="Touch" aria-label="Who" /></td>
+                            <td>
+                                <select class="input cell" @bind="c.Channel" @bind:after="Touch" aria-label="Channel">
+                                    @foreach (var ch in Enum.GetValues<Channel>())
+                                    {
+                                        <option value="@ch">@ch</option>
+                                    }
+                                </select>
+                            </td>
+                            <td><textarea class="input cell" rows="1" @bind="c.Summary" @bind:after="Touch" aria-label="Summary"></textarea></td>
+                            <td><input class="input cell" type="date" @bind="c.FollowUp" @bind:after="Touch" aria-label="Follow up by" /></td>
+                            <td class="center"><input type="checkbox" class="cell-check" @bind="c.Done" @bind:after="Touch" aria-label="Done" /></td>
+                            <td><button class="btn ghost icon" title="Delete" aria-label="Delete conversation" @onclick="() => Remove(D.Conversations, c)"><Icon Name="trash" Size="16" /></button></td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+        break;
+
+    case "files":
+        <div class="tab-actions">
+            <span class="muted">The list records each file and its revision. Uploading the files themselves comes with the database step.</span>
+            <button class="btn primary sm" @onclick="() => Add(D.Files, new DesignFile { Revision = D.Revision })"><Icon Name="plus" /> Add file</button>
+        </div>
+        @foreach (var rev in D.Files.Select(f => f.Revision).Distinct().OrderByDescending(r => r))
+        {
+            var files = D.Files.Where(f => f.Revision == rev).ToList();
+            var missing = Labels.ReleaseSet.Where(k => files.All(f => f.Kind != k)).ToList();
+            <section class="panel" style="margin-bottom:16px">
+                <div class="panel-head">
+                    <h2>Revision @rev</h2>
+                    <div class="release">
+                        @foreach (var k in Labels.ReleaseSet)
+                        {
+                            var has = files.Any(f => f.Kind == k);
+                            <span class="rel @(has ? "has" : "")" title="@(has ? "Present" : "Missing")">@(has ? "✓" : "○") @k.Label()</span>
+                        }
+                    </div>
+                </div>
+                <div class="panel-body">
+                    @if (missing.Count == 0)
+                    {
+                        <div class="meter good" style="margin-bottom:12px"><Icon Name="check" Size="16" /> Release set complete: schematic, Gerbers, drill, BOM and pick-and-place.</div>
+                    }
+                    <div class="table-wrap">
+                        <table class="data edit">
+                            <thead><tr><th style="width:80px">Rev</th><th style="width:170px">Kind</th><th>File name</th><th style="width:150px">Added</th><th>Note</th><th style="width:44px"></th></tr></thead>
+                            <tbody>
+                                @foreach (var f in files)
+                                {
+                                    <tr>
+                                        <td><input class="input cell" @bind="f.Revision" @bind:after="Touch" aria-label="Revision" /></td>
+                                        <td>
+                                            <select class="input cell" @bind="f.Kind" @bind:after="Touch" aria-label="Kind">
+                                                @foreach (var k in Enum.GetValues<FileKind>())
+                                                {
+                                                    <option value="@k">@k.Label()</option>
+                                                }
+                                            </select>
+                                        </td>
+                                        <td><input class="input cell mono" @bind="f.Name" @bind:after="Touch" aria-label="File name" /></td>
+                                        <td><input class="input cell" type="date" @bind="f.Added" @bind:after="Touch" aria-label="Added" /></td>
+                                        <td><input class="input cell" @bind="f.Note" @bind:after="Touch" aria-label="Note" /></td>
+                                        <td><button class="btn ghost icon" title="Delete" aria-label="Delete file" @onclick="() => Remove(D.Files, f)"><Icon Name="trash" Size="16" /></button></td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </section>
+        }
+        @if (D.Files.Count == 0)
+        {
+            <div class="empty"><h3>No files yet</h3><p>Add the schematic, Gerbers, drill file, BOM export and pick-and-place for each revision.</p></div>
+        }
+        break;
+
+    case "tasks":
+        <section class="panel">
+            <div class="panel-head"><h2>Schedule</h2><span class="aside">Bars fill as work is done; diamonds are milestones</span></div>
+            <div class="panel-body"><Timeline Rows="TimelineRows" From0="D.StartDate" To0="D.TargetDate" EmptyText="Add tasks with start and due dates to see the schedule." /></div>
+        </section>
+        <div style="height:16px"></div>
+        <div class="tab-actions">
+            <button class="btn sm" @onclick="() => Add(D.Tasks, new DesignTask { Milestone = true, Start = DateTime.Today, Due = DateTime.Today })"><Icon Name="plus" /> Add milestone</button>
+            <button class="btn primary sm" @onclick="() => Add(D.Tasks, new DesignTask { Start = DateTime.Today, Due = DateTime.Today.AddDays(14) })"><Icon Name="plus" /> Add task</button>
+        </div>
+        <div class="table-wrap">
+            <table class="data edit">
+                <thead><tr><th>Task or milestone</th><th style="width:150px">Owner</th><th style="width:150px">Start</th><th style="width:150px">Due</th><th style="width:90px" class="right">% done</th><th style="width:80px">Milestone</th><th style="width:44px"></th></tr></thead>
+                <tbody>
+                    @foreach (var t in D.Tasks.OrderBy(t => t.Due ?? DateTime.MaxValue))
+                    {
+                        var late = t.Pct < 100 && t.Due is { } due && due < DateTime.Today;
+                        <tr class="@(late ? "row-warn" : "")">
+                            <td><input class="input cell" @bind="t.Name" @bind:after="Touch" aria-label="Name" /></td>
+                            <td><input class="input cell" @bind="t.Owner" @bind:after="Touch" aria-label="Owner" /></td>
+                            <td><input class="input cell" type="date" @bind="t.Start" @bind:after="Touch" aria-label="Start" /></td>
+                            <td><input class="input cell" type="date" @bind="t.Due" @bind:after="Touch" aria-label="Due" /></td>
+                            <td><input class="input cell right" type="number" min="0" max="100" @bind="t.Pct" @bind:after="Touch" aria-label="Percent done" /></td>
+                            <td class="center"><input type="checkbox" class="cell-check" @bind="t.Milestone" @bind:after="Touch" aria-label="Milestone" /></td>
+                            <td><button class="btn ghost icon" title="Delete" aria-label="Delete task" @onclick="() => Remove(D.Tasks, t)"><Icon Name="trash" Size="16" /></button></td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+        break;
+
+    case "builds":
+        <div class="tab-actions"><button class="btn primary sm" @onclick="AddBuild"><Icon Name="plus" /> Add build</button></div>
+        <div class="table-wrap">
+            <table class="data edit">
+                <thead><tr><th style="width:120px">Build</th><th style="width:150px">Date</th><th style="width:70px">Rev</th><th style="width:70px" class="right">Qty</th><th style="width:200px">Result</th><th>Issues found</th><th style="width:44px"></th></tr></thead>
+                <tbody>
+                    @foreach (var b in D.Builds.OrderByDescending(b => b.Date))
+                    {
+                        <tr>
+                            <td><input class="input cell" @bind="b.Number" @bind:after="Touch" aria-label="Build" /></td>
+                            <td><input class="input cell" type="date" @bind="b.Date" @bind:after="Touch" aria-label="Date" /></td>
+                            <td><input class="input cell" @bind="b.Revision" @bind:after="Touch" aria-label="Revision" /></td>
+                            <td><input class="input cell right" type="number" min="0" @bind="b.Qty" @bind:after="Touch" aria-label="Quantity" /></td>
+                            <td><input class="input cell" @bind="b.Result" @bind:after="Touch" aria-label="Result" /></td>
+                            <td><textarea class="input cell" rows="1" @bind="b.Issues" @bind:after="Touch" aria-label="Issues"></textarea></td>
+                            <td><button class="btn ghost icon" title="Delete" aria-label="Delete build" @onclick="() => Remove(D.Builds, b)"><Icon Name="trash" Size="16" /></button></td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+        @if (D.Builds.Count == 0)
+        {
+            <div class="empty"><h3>No builds yet</h3><p>Log each prototype run: how many, which revision, what worked and what didn't.</p></div>
+        }
+        break;
+
+    case "changes":
+        <div class="tab-actions"><button class="btn primary sm" @onclick="AddChange"><Icon Name="plus" /> Add change request</button></div>
+        <div class="table-wrap">
+            <table class="data edit">
+                <thead><tr><th style="width:100px">Number</th><th style="width:150px">Date</th><th style="width:70px">From</th><th style="width:70px">To</th><th>Reason and change</th><th style="width:130px">Status</th><th style="width:44px"></th></tr></thead>
+                <tbody>
+                    @foreach (var c in D.Changes.OrderByDescending(c => c.Date))
+                    {
+                        <tr>
+                            <td><input class="input cell" @bind="c.Number" @bind:after="Touch" aria-label="Number" /></td>
+                            <td><input class="input cell" type="date" @bind="c.Date" @bind:after="Touch" aria-label="Date" /></td>
+                            <td><input class="input cell" @bind="c.FromRev" @bind:after="Touch" aria-label="From revision" /></td>
+                            <td><input class="input cell" @bind="c.ToRev" @bind:after="Touch" aria-label="To revision" /></td>
+                            <td><textarea class="input cell" rows="1" @bind="c.Reason" @bind:after="Touch" aria-label="Reason"></textarea></td>
+                            <td>
+                                <select class="input cell" @bind="c.Status" @bind:after="Touch" aria-label="Status">
+                                    @foreach (var s in new[] { "Open", "Approved", "Done", "Rejected" })
+                                    {
+                                        <option value="@s">@s</option>
+                                    }
+                                </select>
+                            </td>
+                            <td><button class="btn ghost icon" title="Delete" aria-label="Delete change" @onclick="() => Remove(D.Changes, c)"><Icon Name="trash" Size="16" /></button></td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+        @if (D.Changes.Count == 0)
+        {
+            <div class="empty"><h3>No change requests</h3><p>Record what changes between revisions, and why.</p></div>
+        }
+        break;
+}
+
+@if (Dirty)
+{
+    <div class="savebar">
+        <div class="msg"><b>Unsaved changes</b> to @D.Number</div>
+        <button class="btn" @onclick="Discard">Discard</button>
+        <button class="btn primary" @onclick="Save" disabled="@Saving">Save changes</button>
+    </div>
+}
+
+<ConfirmDialog @bind-Open="AskDelete" Title="Delete this design?" ConfirmText="Delete design" Danger="true" OnConfirm="Delete">
+    <p>@D.Number, @D.Name, and everything in it (notes, BOM, files list, tasks) will be removed.</p>
+</ConfirmDialog>
+
+<ConfirmDialog @bind-Open="AskLeave" Title="Leave without saving?" ConfirmText="Discard changes" Danger="true" OnConfirm="ConfirmLeave">
+    <p>You have unsaved changes to @D.Number.</p>
+</ConfirmDialog>
+
+@code {
+    [Parameter] public int Id { get; set; }
+    [SupplyParameterFromQuery(Name = "tab")] public string? TabQuery { get; set; }
+
+    private static readonly System.Globalization.CultureInfo Us = System.Globalization.CultureInfo.GetCultureInfo("en-US");
+    private Design? D;
+    private DesignMetrics M = DesignMetrics.For(new Design());
+    private List<Supplier> SupplierList = [];
+    private List<TimelineRow> TimelineRows = [];
+    private string Tab = "overview";
+    private bool Loaded, Dirty, Saving, AskDelete, AskLeave;
+    private string? _leaveTo;
+    private IDisposable? _nav;
+
+    private sealed record TabInfo(string Key, string Title, int Count);
+    private IEnumerable<TabInfo> TabList =>
+    [
+        new("overview", "Overview", 0),
+        new("notes", "Research notes", D!.Notes.Count),
+        new("reqs", "Requirements", D.Requirements.Count),
+        new("bom", "BOM", D.Bom.Count),
+        new("talk", "Conversations", D.Conversations.Count),
+        new("files", "Files", D.Files.Count),
+        new("tasks", "Tasks", D.Tasks.Count),
+        new("builds", "Builds", D.Builds.Count),
+        new("changes", "Changes", D.Changes.Count),
+    ];
+
+    protected override async Task OnParametersSetAsync()
+    {
+        SupplierList = await Suppliers.ListAsync();
+        await Load();
+        if (TabQuery is { Length: > 0 } t) Tab = t;
+    }
+
+    protected override void OnAfterRender(bool firstRender)
+    {
+        if (firstRender) _nav = Nav.RegisterLocationChangingHandler(OnLeaving);
+    }
+
+    private async Task Load()
+    {
+        var d = await Store.GetAsync(Id);
+        D = d is null ? null : Copy.Deep(d);
+        Loaded = true;
+        Dirty = false;
+        Recalc();
+    }
+
+    private void Recalc()
+    {
+        if (D is null) return;
+        M = DesignMetrics.For(D);
+        TimelineRows = D.Tasks
+            .Where(t => t.Start is not null || t.Due is not null)
+            .OrderBy(t => t.Start ?? t.Due)
+            .Select(t =>
+            {
+                var s = t.Start ?? t.Due!.Value;
+                var e = t.Due ?? t.Start!.Value;
+                if (e < s) (s, e) = (e, s);
+                var late = t.Pct < 100 && e < DateTime.Today;
+                return t.Milestone
+                    ? new TimelineRow(t.Name, t.Pct >= 100 ? $"Done, {e:MMM d}" : $"Due {e:MMM d, yyyy}", e, e, t.Pct, late, true, t.Pct >= 100)
+                    : new TimelineRow(t.Name, $"{s:MMM d} – {e:MMM d}, {t.Pct}% done", s, e, t.Pct, late);
+            }).ToList();
+    }
+
+    private void Touch() { Dirty = true; Recalc(); }
+
+    private void Add<T>(List<T> list, T item) { list.Add(item); Touch(); }
+    private void Remove<T>(List<T> list, T item) { list.Remove(item); Touch(); }
+
+    private void SetStage(Stage s) { D!.Stage = s; Touch(); }
+    private void AddNote() => Add(D!.Notes, new ResearchNote { Date = DateTime.Today });
+    private void AddTalk() => Add(D!.Conversations, new Conversation { Date = DateTime.Today, FollowUp = DateTime.Today.AddDays(7) });
+    private void AddBuild() => Add(D!.Builds, new Build { Number = $"Build {D.Builds.Count + 1}", Revision = D.Revision, Qty = D.BuildQty });
+    private void AddChange() => Add(D!.Changes, new ChangeRequest { Number = $"CR-{D.Changes.Count + 1}", FromRev = D.Revision });
+
+    private async Task Save()
+    {
+        if (D is null) return;
+        Saving = true;
+        try
+        {
+            await Store.UpdateAsync(Copy.Deep(D));
+            await Load();
+            Toasts.Show($"Saved {D!.Number}.");
+        }
+        finally { Saving = false; }
+    }
+
+    private async Task Discard()
+    {
+        await Load();
+        Toasts.Show("Changes discarded.");
+    }
+
+    private async Task Delete()
+    {
+        await Store.DeleteAsync(Id);
+        Dirty = false;
+        AskDelete = false;
+        Toasts.Show("Design deleted.");
+        Nav.NavigateTo("/designs");
+    }
+
+    private ValueTask OnLeaving(LocationChangingContext ctx)
+    {
+        if (Dirty && !ctx.TargetLocation.Contains($"/designs/{Id}?", StringComparison.OrdinalIgnoreCase))
+        {
+            ctx.PreventNavigation();
+            _leaveTo = ctx.TargetLocation;
+            AskLeave = true;
+            StateHasChanged();
+        }
+        return ValueTask.CompletedTask;
+    }
+
+    private void ConfirmLeave()
+    {
+        Dirty = false;
+        AskLeave = false;
+        if (_leaveTo is { } to) Nav.NavigateTo(to);
+    }
+
+    private async Task ExportBom()
+    {
+        var sb = new System.Text.StringBuilder("Ref,MPN,Manufacturer,Description,Qty,Unit cost,Extended,Supplier,Lead time (weeks),Lifecycle,Alternates\n");
+        foreach (var b in D!.Bom)
+            sb.AppendLine(string.Join(",", Csv.Cell(b.RefDes), Csv.Cell(b.Mpn), Csv.Cell(b.Manufacturer), Csv.Cell(b.Description), b.Qty,
+                b.UnitCost.ToString("0.00##", Us), (b.Qty * b.UnitCost).ToString("0.00", Us), Csv.Cell(SupplierList.FirstOrDefault(s => s.Id == b.SupplierId)?.Company),
+                b.LeadTimeWeeks?.ToString() ?? "", Csv.Cell(b.Lifecycle.Label()), Csv.Cell(b.Alternates)));
+        await JS.InvokeVoidAsync("kit.download", $"{D.Number} Rev {D.Revision} BOM.csv", "text/csv", sb.ToString());
+    }
+
+    private static string Or(string? v) => string.IsNullOrWhiteSpace(v) ? "Not set" : v;
+
+    public void Dispose() => _nav?.Dispose();
+}
