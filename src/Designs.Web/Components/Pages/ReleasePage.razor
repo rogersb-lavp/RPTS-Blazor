@@ -1,0 +1,104 @@
+@page "/release"
+@inject IDesignStore Store
+@inject IReleaseStore Releases
+@inject IFileStore Files
+
+<PageTitle>Release · Design Tracker</PageTitle>
+
+<div class="page-head">
+    <div class="titles">
+        <h1>Release</h1>
+        <p>Which designs are ready to release their revision in work, and every revision released so far. Release a design from its Releases tab.</p>
+    </div>
+</div>
+
+@if (Rows is null)
+{
+    <p class="muted">Loading…</p>
+    return;
+}
+
+<section class="panel">
+    <div class="panel-head"><h2>Release status</h2></div>
+    <div class="panel-body" style="padding-top:8px">
+        <div class="table-wrap">
+            <table class="data">
+                <thead><tr><th>Design</th><th style="width:110px">In work</th><th style="width:200px">Last released</th><th style="width:170px">Release set</th><th>Ready?</th><th style="width:110px"></th></tr></thead>
+                <tbody>
+                    @foreach (var r in Rows)
+                    {
+                        <tr class="@(r.Ok ? "row-ready" : "")">
+                            <td class="name"><a href="/designs/@r.D.Id?tab=releases">@r.D.Number</a> <div class="muted" style="font-weight:500;font-size:13px">@r.D.Name</div></td>
+                            <td>Rev @r.D.Revision</td>
+                            <td>@(r.Last is { } l ? $"Rev {l.Revision}, {l.Released:MMM d, yyyy}" : "Never")</td>
+                            <td class="num @(r.Missing == 0 ? "" : "warn-text")">@(r.Missing == 0 ? "Complete" : $"{Labels.ReleaseSet.Length - r.Missing} of {Labels.ReleaseSet.Length} files")</td>
+                            <td style="font-size:13.5px">@(r.Ok ? "Yes. " : "")@r.Why</td>
+                            <td class="right">
+                                @if (r.Ok)
+                                {
+                                    <a class="btn primary sm" href="/designs/@r.D.Id?tab=releases">Release</a>
+                                }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+</section>
+
+<div style="height:18px"></div>
+
+<section class="panel">
+    <div class="panel-head"><h2>Released revisions</h2><span class="aside">Newest first, all designs</span></div>
+    <div class="panel-body" style="padding-top:8px">
+        @if (History.Count == 0)
+        {
+            <div class="empty">Nothing released yet.</div>
+        }
+        else
+        {
+            <div class="table-wrap">
+                <table class="data">
+                    <thead><tr><th style="width:120px">Released</th><th style="width:220px">Design</th><th style="width:70px">Rev</th><th style="width:110px">Change</th><th style="width:150px">By</th><th>Note</th><th class="right" style="width:100px">Per unit</th></tr></thead>
+                    <tbody>
+                        @foreach (var x in History)
+                        {
+                            <tr>
+                                <td>@x.R.Released.ToString("MMM d, yyyy")</td>
+                                <td class="name"><a href="/designs/@x.D.Id?tab=releases">@x.D.Number</a> <div class="muted" style="font-weight:500;font-size:13px">@x.D.Name</div></td>
+                                <td class="code">@x.R.Revision</td>
+                                <td>@(x.R.ChangeNumber.Length > 0 ? x.R.ChangeNumber : "First release")</td>
+                                <td>@x.R.ReleasedBy</td>
+                                <td>@x.R.Note</td>
+                                <td class="right num">@x.R.Snapshot.UnitCost.ToString("C2", System.Globalization.CultureInfo.GetCultureInfo("en-US"))</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+    </div>
+</section>
+
+@code {
+    private sealed record Row(Design D, Release? Last, bool Ok, string Why, int Missing);
+    private List<Row>? Rows;
+    private List<(Design D, Release R)> History = [];
+
+    protected override async Task OnInitializedAsync()
+    {
+        var rows = new List<Row>();
+        foreach (var d in (await Store.ListAsync()).Where(d => d.Stage != Stage.OnHold).OrderBy(d => d.Number))
+        {
+            var rel = await Releases.ListAsync(d.Id);
+            var files = await Files.ListAsync(d.Id);
+            var inWork = files.Where(f => f.Revision.Equals(d.Revision, StringComparison.OrdinalIgnoreCase)).ToList();
+            var (ok, why, _) = Releasing.CanRelease(d, rel);
+            rows.Add(new Row(d, rel.MaxBy(r => r.Released), ok, why, Labels.ReleaseSet.Count(k => inWork.All(f => f.Kind != k))));
+            History.AddRange(rel.Select(r => (d, r)));
+        }
+        Rows = rows.OrderByDescending(r => r.Ok).ToList();
+        History = History.OrderByDescending(x => x.R.Released).ToList();
+    }
+}

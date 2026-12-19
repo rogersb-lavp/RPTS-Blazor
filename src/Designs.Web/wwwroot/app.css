@@ -117,3 +117,21 @@ tr.d-added .d-tag { color: var(--sign); }
 tr.d-removed .d-tag { color: var(--red); }
 tr.d-changed .d-tag { color: var(--amber-ink); }
 tr.d-same .d-tag { color: var(--ink-3); }
+
+/* Sidebar 8% narrower than the kit's 248px */
+:root { --rail: 228px; }
+
+/* The ECO: one tile per status */
+.eco-lanes { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; }
+.eco-lane { all: unset; cursor: pointer; display: flex; flex-direction: column; gap: 2px; padding: 14px 16px; border-radius: var(--r-md); background: var(--paper); border: 1px solid var(--line); border-top: 4px solid var(--slate); }
+.eco-lane b { font-size: 26px; }
+.eco-lane span { font-size: 13px; font-weight: 700; color: var(--ink-2); }
+.eco-lane.warn { border-top-color: var(--amber); }
+.eco-lane.good { border-top-color: var(--sign); }
+.eco-lane.light { border-top-color: var(--rpts-blue); }
+.eco-lane.bad { border-top-color: var(--red); }
+.eco-lane:hover { border-color: var(--ink-3); }
+.eco-lane.on { box-shadow: 0 0 0 2px var(--rpts-blue); }
+.eco-lane:focus-visible { box-shadow: var(--focus); }
+tr.row-ready td { background: color-mix(in srgb, var(--sign) 8%, transparent); }
+@media (max-width: 900px) { .eco-lanes { grid-template-columns: repeat(2, minmax(0, 1fr)); } }

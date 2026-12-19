@@ -29,7 +29,13 @@ builder.Services.AddTrackerKit(o =>
     [
         new("/", "dashboard", "Dashboard", ExactMatch: true),
         new("/designs", "chip", "Designs"),
-        new("/parts", "list", "Parts library"),
+        new("/requirements", "target", "Requirements", Group: "Design flow"),
+        new("/design-cad", "file", "Design & CAD"),
+        new("/bom-config", "list", "BOM & Config"),
+        new("/eco", "branch", "The ECO"),
+        new("/mfg", "beaker", "MFG Floor"),
+        new("/release", "check", "Release"),
+        new("/parts", "grid", "Parts library", Group: "Library"),
         new("/suppliers", "truck", "Suppliers"),
     ];
     o.SearchLabel = "Find a design or part";

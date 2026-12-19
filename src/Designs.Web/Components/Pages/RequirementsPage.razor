@@ -1,0 +1,93 @@
+@page "/requirements"
+@inject IDesignStore Store
+
+<PageTitle>Requirements · Design Tracker</PageTitle>
+
+<div class="page-head">
+    <div class="titles">
+        <h1>Requirements</h1>
+        <p>Every requirement across active designs, and whether it has been verified. Edit them on each design's Requirements tab.</p>
+    </div>
+</div>
+
+@if (Designs is null)
+{
+    <p class="muted">Loading…</p>
+    return;
+}
+
+<div class="stats">
+    <div class="stat"><div class="v num">@All.Count</div><div class="l">Requirements</div><div class="sub">Across @Designs.Count active designs</div></div>
+    <div class="stat"><div class="v num">@All.Count(r => r.R.Verified)</div><div class="l">Verified</div><div class="sub">@Pct(All.Count(r => r.R.Verified), All.Count) of all</div></div>
+    <div class="stat"><div class="v num">@All.Count(r => !r.R.Verified)</div><div class="l">Still to verify</div><div class="sub">Need a test or other evidence</div></div>
+    <div class="stat"><div class="v num">@Designs.Count(d => d.Requirements.Count == 0)</div><div class="l">Designs with none</div><div class="sub">Write requirements before layout</div></div>
+</div>
+
+<div style="height:18px"></div>
+
+<div class="toolbar">
+    <div class="grow input-wrap">
+        <span class="prefix"><Icon Name="search" Size="15" /></span>
+        <input class="input" placeholder="Search requirements" @bind="Q" @bind:event="oninput" aria-label="Search requirements" />
+    </div>
+    <div class="seg" role="group" aria-label="Show">
+        @foreach (var s in new[] { "All", "To verify", "Verified" })
+        {
+            <button class="@(Show == s ? "on" : "")" @onclick="() => Show = s">@s</button>
+        }
+    </div>
+</div>
+
+@foreach (var d in Designs)
+{
+    var rows = Shown.Where(x => x.D.Id == d.Id).ToList();
+    if (rows.Count == 0) continue;
+    <section class="panel" style="margin-bottom:16px">
+        <div class="panel-head">
+            <h2><a href="/designs/@d.Id?tab=reqs">@d.Number</a> @d.Name</h2>
+            <span class="aside">@($"{d.Requirements.Count(r => r.Verified)} of {d.Requirements.Count} verified, Rev {d.Revision} in work")</span>
+        </div>
+        <div class="panel-body" style="padding-top:8px">
+            <div class="table-wrap">
+                <table class="data compact">
+                    <thead><tr><th style="width:60px"></th><th style="width:150px">Category</th><th>Requirement</th><th style="width:200px">Target</th><th style="width:220px">How it was verified</th></tr></thead>
+                    <tbody>
+                        @foreach (var x in rows)
+                        {
+                            <tr class="@(x.R.Verified ? "" : "row-warn")">
+                                <td class="center">@(x.R.Verified ? "✓" : "○")</td>
+                                <td>@x.R.Category</td>
+                                <td class="name" style="font-weight:600">@x.R.Text</td>
+                                <td>@x.R.Target</td>
+                                <td class="muted">@(x.R.Verified ? x.R.VerifiedBy : "Not yet")</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </section>
+}
+@if (!Shown.Any())
+{
+    <div class="empty"><h3>Nothing to show</h3><p>No requirements match.</p></div>
+}
+
+@code {
+    private List<Design>? Designs;
+    private List<(Design D, Requirement R)> All = [];
+    private string Q = "", Show = "All";
+
+    private IEnumerable<(Design D, Requirement R)> Shown => All
+        .Where(x => Show switch { "To verify" => !x.R.Verified, "Verified" => x.R.Verified, _ => true })
+        .Where(x => Q.Trim().Length == 0 || x.R.Text.Contains(Q.Trim(), StringComparison.OrdinalIgnoreCase)
+                    || x.R.Category.Contains(Q.Trim(), StringComparison.OrdinalIgnoreCase) || x.R.Target.Contains(Q.Trim(), StringComparison.OrdinalIgnoreCase));
+
+    protected override async Task OnInitializedAsync()
+    {
+        Designs = (await Store.ListAsync()).Where(d => d.Stage is not (Stage.OnHold or Stage.Production)).OrderBy(d => d.Number).ToList();
+        All = Designs.SelectMany(d => d.Requirements.Select(r => (d, r))).ToList();
+    }
+
+    private static string Pct(int a, int b) => b == 0 ? "—" : $"{100.0 * a / b:0}%";
+}

@@ -400,6 +400,8 @@ textarea.input { min-height: 64px; resize: vertical; line-height: 1.5; }
 }
 .tag.light { background: var(--slate-tint); color: var(--ink-2); }
 .tag.warn { background: var(--amber); color: var(--asphalt); }
+.tag.good { background: var(--sign-tint); color: var(--sign); }
+.tag.bad { background: color-mix(in srgb, var(--red) 14%, transparent); color: var(--red); }
 
 /* ---------- Progress "road": time is the lane line, work is the vehicle ---------- */
 

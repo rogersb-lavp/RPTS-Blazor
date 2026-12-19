@@ -1,0 +1,110 @@
+@page "/design-cad"
+@inject IDesignStore Store
+@inject IFileStore Files
+
+<PageTitle>Design & CAD · Design Tracker</PageTitle>
+
+<div class="page-head">
+    <div class="titles">
+        <h1>Design & CAD</h1>
+        <p>Schematics, board files and 3D models for the revision each design has in work, straight from the file vault.</p>
+    </div>
+</div>
+
+@if (Rows is null)
+{
+    <p class="muted">Loading…</p>
+    return;
+}
+
+<div class="toolbar">
+    <div class="seg" role="group" aria-label="Kind">
+        @foreach (var k in KindFilter)
+        {
+            <button class="@(Kind == k ? "on" : "")" @onclick="() => Kind = k">@(k is null ? "All design files" : k.Value.Label())</button>
+        }
+    </div>
+    <label class="check" style="margin-left:auto"><input type="checkbox" @bind="AllRevs" /> Include released revisions</label>
+</div>
+
+@foreach (var d in Designs)
+{
+    var files = Shown.Where(f => f.DesignId == d.Id).ToList();
+    var inWork = Rows.Where(f => f.DesignId == d.Id && f.Revision.Equals(d.Revision, StringComparison.OrdinalIgnoreCase)).ToList();
+    var missing = Labels.ReleaseSet.Where(k => inWork.All(f => f.Kind != k)).ToList();
+    <section class="panel" style="margin-bottom:16px">
+        <div class="panel-head">
+            <h2><a href="/designs/@d.Id?tab=files">@d.Number</a> @d.Name</h2>
+            <div class="release">
+                @foreach (var k in Labels.ReleaseSet)
+                {
+                    var has = inWork.Any(f => f.Kind == k);
+                    <span class="rel @(has ? "has" : "")" title="Rev @d.Revision: @(has ? "present" : "missing")">@(has ? "✓" : "○") @k.Label()</span>
+                }
+            </div>
+        </div>
+        <div class="panel-body" style="padding-top:8px">
+            @if (files.Count == 0)
+            {
+                <p class="muted">No design files for Rev @d.Revision yet. @(missing.Count > 0 ? $"Missing: {string.Join(", ", missing.Select(k => k.Label()))}." : "")</p>
+            }
+            else
+            {
+                <div class="table-wrap">
+                    <table class="data compact">
+                        <thead><tr><th>File</th><th style="width:130px">Kind</th><th style="width:70px">Rev</th><th style="width:70px" class="right">Ver.</th><th style="width:190px">Last checked in</th><th style="width:200px">Status</th></tr></thead>
+                        <tbody>
+                            @foreach (var f in files)
+                            {
+                                <tr>
+                                    <td class="name">@if (f.Latest is { } v) { <a href="/files/@f.Id/v/@v.Number" download>@f.Name</a> } else { @f.Name }</td>
+                                    <td>@f.Kind.Label()</td>
+                                    <td>@f.Revision</td>
+                                    <td class="right num">@f.Latest?.Number</td>
+                                    <td style="font-size:13px">@f.Latest?.Uploaded.ToString("MMM d, yyyy") <span class="muted">@f.Latest?.UploadedBy</span></td>
+                                    <td>
+                                        @if (f.CheckedOutBy is { } who)
+                                        {
+                                            <span class="lock"><Icon Name="lock" Size="13" /> @who</span>
+                                        }
+                                        else if (!f.Revision.Equals(d.Revision, StringComparison.OrdinalIgnoreCase))
+                                        {
+                                            <span class="muted">Released, locked</span>
+                                        }
+                                        else
+                                        {
+                                            <span class="muted">Available</span>
+                                        }
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+        </div>
+    </section>
+}
+
+@code {
+    private static readonly FileKind[] DesignKinds = [FileKind.Schematic, FileKind.Gerber, FileKind.Drill, FileKind.PickAndPlace, FileKind.Cad3D, FileKind.Firmware];
+    private static readonly FileKind?[] KindFilter = [null, FileKind.Schematic, FileKind.Gerber, FileKind.Cad3D, FileKind.Firmware];
+    private List<Design> Designs = [];
+    private List<DesignFile>? Rows;
+    private FileKind? Kind;
+    private bool AllRevs;
+
+    private IEnumerable<DesignFile> Shown => (Rows ?? [])
+        .Where(f => DesignKinds.Contains(f.Kind))
+        .Where(f => Kind is null || f.Kind == Kind || (Kind == FileKind.Gerber && f.Kind is FileKind.Drill or FileKind.PickAndPlace))
+        .Where(f => AllRevs || Designs.First(d => d.Id == f.DesignId).Revision.Equals(f.Revision, StringComparison.OrdinalIgnoreCase))
+        .OrderByDescending(f => f.Revision).ThenBy(f => f.Kind).ThenBy(f => f.Name);
+
+    protected override async Task OnInitializedAsync()
+    {
+        Designs = (await Store.ListAsync()).Where(d => d.Stage != Stage.OnHold).OrderBy(d => d.Number).ToList();
+        var all = new List<DesignFile>();
+        foreach (var d in Designs) all.AddRange(await Files.ListAsync(d.Id));
+        Rows = all;
+    }
+}

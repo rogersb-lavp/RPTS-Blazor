@@ -1,0 +1,73 @@
+@page "/eco"
+@inject IDesignStore Store
+
+<PageTitle>The ECO · Design Tracker</PageTitle>
+
+<div class="page-head">
+    <div class="titles">
+        <h1>Engineering change orders</h1>
+        <p>Every change request across designs. A change moves Draft → In review → Approved, and becomes Released when its revision is released.</p>
+    </div>
+</div>
+
+@if (All is null)
+{
+    <p class="muted">Loading…</p>
+    return;
+}
+
+<div class="eco-lanes">
+    @foreach (var s in Lanes)
+    {
+        var n = All.Count(x => x.C.Status == s);
+        <button class="eco-lane @(Show == s ? "on" : "") @Css(s)" @onclick="() => Show = Show == s ? null : s">
+            <b class="num">@n</b><span>@s</span>
+        </button>
+    }
+</div>
+
+<div style="height:18px"></div>
+
+<div class="table-wrap">
+    <table class="data">
+        <thead><tr><th style="width:90px">Number</th><th style="width:220px">Design</th><th style="width:90px">Change</th><th style="width:120px">Date</th><th>Reason and change</th><th style="width:120px">Status</th></tr></thead>
+        <tbody>
+            @foreach (var x in Shown)
+            {
+                <tr>
+                    <td class="code">@x.C.Number</td>
+                    <td class="name"><a href="/designs/@x.D.Id?tab=changes">@x.D.Number</a> <div class="muted" style="font-weight:500;font-size:13px">@x.D.Name</div></td>
+                    <td class="num">@($"{x.C.FromRev} → {x.C.ToRev}")</td>
+                    <td>@x.C.Date.ToString("MMM d, yyyy")</td>
+                    <td style="font-size:13.5px">@x.C.Reason</td>
+                    <td><span class="tag @Css(x.C.Status)">@x.C.Status</span></td>
+                </tr>
+            }
+        </tbody>
+    </table>
+</div>
+@if (!Shown.Any())
+{
+    <div class="empty"><h3>No change requests @(Show is null ? "" : $"marked {Show}")</h3><p>Add them on a design's Changes tab.</p></div>
+}
+
+@code {
+    private static readonly string[] Lanes = [ChangeStatus.Draft, ChangeStatus.InReview, ChangeStatus.Approved, ChangeStatus.Released, ChangeStatus.Rejected];
+    private List<(Design D, ChangeRequest C)>? All;
+    private string? Show;
+
+    private IEnumerable<(Design D, ChangeRequest C)> Shown => (All ?? []).Where(x => Show is null || x.C.Status == Show);
+
+    protected override async Task OnInitializedAsync() =>
+        All = (await Store.ListAsync()).SelectMany(d => d.Changes.Select(c => (d, c)))
+            .OrderBy(x => Array.IndexOf(Lanes, x.c.Status)).ThenByDescending(x => x.c.Date).ToList();
+
+    private static string Css(string s) => s switch
+    {
+        ChangeStatus.Approved => "good",
+        ChangeStatus.InReview => "warn",
+        ChangeStatus.Released => "light",
+        ChangeStatus.Rejected => "bad",
+        _ => "",
+    };
+}

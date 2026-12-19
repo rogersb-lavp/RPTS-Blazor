@@ -1,0 +1,107 @@
+@page "/mfg"
+@inject IDesignStore Store
+@inject IPartStore PartStore
+
+<PageTitle>MFG Floor · Design Tracker</PageTitle>
+
+<div class="page-head">
+    <div class="titles">
+        <h1>MFG Floor</h1>
+        <p>What's being built: the next build for each design, the part that will hold it up, and the record of every build so far.</p>
+    </div>
+</div>
+
+@if (Designs is null)
+{
+    <p class="muted">Loading…</p>
+    return;
+}
+
+<section class="panel">
+    <div class="panel-head"><h2>Next builds</h2><span class="aside">Designs in prototype, test or production</span></div>
+    <div class="panel-body" style="padding-top:8px">
+        @if (Next.Count == 0)
+        {
+            <div class="empty">No designs are at the build stage yet.</div>
+        }
+        else
+        {
+            <div class="table-wrap">
+                <table class="data">
+                    <thead><tr><th>Design</th><th style="width:90px">Rev</th><th style="width:110px">Stage</th><th class="right" style="width:80px">Units</th><th>Longest-lead part</th><th class="right" style="width:120px">Parts by</th><th class="right" style="width:120px">Parts cost</th></tr></thead>
+                    <tbody>
+                        @foreach (var n in Next)
+                        {
+                            <tr>
+                                <td class="name"><a href="/designs/@n.D.Id?tab=builds">@n.D.Number</a> <span class="muted" style="font-weight:500">@n.D.Name</span></td>
+                                <td>Rev @n.D.Revision</td>
+                                <td><span class="tag light">@n.D.Stage.Label()</span></td>
+                                <td class="right num">@n.D.BuildQty</td>
+                                <td>@if (n.Slowest is { } s) { <span>@s.Description <span class="muted mono">@s.Mpn</span></span> } else { <span class="muted">No BOM</span> }</td>
+                                <td class="right num @(n.Weeks >= DesignMetrics.LongLeadWeeks ? "warn-text" : "")">@(n.Weeks > 0 ? DateTime.Today.AddDays(7 * n.Weeks).ToString("MMM d") : "—")</td>
+                                <td class="right num">@n.Cost.ToString("C0", Us)</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+            <p class="muted" style="font-size:13px;margin-top:10px">"Parts by" assumes every part is ordered today and arrives after its lead time.</p>
+        }
+    </div>
+</section>
+
+<div style="height:18px"></div>
+
+<section class="panel">
+    <div class="panel-head"><h2>Build record</h2><span class="aside">@Builds.Sum(b => b.B.Qty) units built in @Builds.Count builds</span></div>
+    <div class="panel-body" style="padding-top:8px">
+        @if (Builds.Count == 0)
+        {
+            <div class="empty">No builds logged yet. Add them on a design's Builds tab.</div>
+        }
+        else
+        {
+            <div class="table-wrap">
+                <table class="data">
+                    <thead><tr><th style="width:120px">Date</th><th style="width:110px">Build</th><th style="width:220px">Design</th><th style="width:70px">Rev</th><th class="right" style="width:70px">Qty</th><th style="width:180px">Result</th><th>Issues found</th></tr></thead>
+                    <tbody>
+                        @foreach (var x in Builds)
+                        {
+                            <tr>
+                                <td>@x.B.Date.ToString("MMM d, yyyy")</td>
+                                <td class="code">@x.B.Number</td>
+                                <td class="name"><a href="/designs/@x.D.Id?tab=builds">@x.D.Number</a> <div class="muted" style="font-weight:500;font-size:13px">@x.D.Name</div></td>
+                                <td>@x.B.Revision</td>
+                                <td class="right num">@x.B.Qty</td>
+                                <td>@x.B.Result</td>
+                                <td style="font-size:13.5px">@x.B.Issues</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+    </div>
+</section>
+
+@code {
+    private static readonly System.Globalization.CultureInfo Us = System.Globalization.CultureInfo.GetCultureInfo("en-US");
+    private List<Design>? Designs;
+    private sealed record NextBuild(Design D, BomRow? Slowest, int Weeks, decimal Cost);
+    private List<NextBuild> Next = [];
+    private List<(Design D, Build B)> Builds = [];
+
+    protected override async Task OnInitializedAsync()
+    {
+        var parts = (await PartStore.ListAsync()).ToDictionary(p => p.Id);
+        Designs = (await Store.ListAsync()).OrderBy(d => d.Number).ToList();
+        Next = Designs.Where(d => d.Stage is Stage.Prototype or Stage.Test or Stage.Production)
+            .Select(d =>
+            {
+                var rows = Bom.Rows(d, parts);
+                var slow = rows.Where(r => r.LeadTimeWeeks is not null).MaxBy(r => r.LeadTimeWeeks);
+                return new NextBuild(d, slow, slow?.LeadTimeWeeks ?? 0, rows.Sum(r => r.Extended) * Math.Max(1, d.BuildQty));
+            }).ToList();
+        Builds = Designs.SelectMany(d => d.Builds.Select(b => (d, b))).OrderByDescending(x => x.b.Date).ToList();
+    }
+}

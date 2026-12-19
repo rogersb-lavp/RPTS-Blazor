@@ -1,0 +1,117 @@
+@page "/bom-config"
+@inject IDesignStore Store
+@inject IPartStore PartStore
+@inject ISupplierStore SupplierStore
+@inject IJSRuntime JS
+
+<PageTitle>BOM & Config · Design Tracker</PageTitle>
+
+<div class="page-head">
+    <div class="titles">
+        <h1>BOM & Config</h1>
+        <p>Each design's BOM and build quantity, and the parts to buy for everyone's next builds, added up across designs.</p>
+    </div>
+    <div class="actions">
+        <button class="btn" @onclick="ExportBuy"><Icon Name="download" /> Export buy list</button>
+    </div>
+</div>
+
+@if (Designs is null)
+{
+    <p class="muted">Loading…</p>
+    return;
+}
+
+<section class="panel">
+    <div class="panel-head"><h2>Configuration by design</h2><span class="aside">Change the build quantity on a design's Overview tab</span></div>
+    <div class="panel-body" style="padding-top:8px">
+        <div class="table-wrap">
+            <table class="data">
+                <thead><tr><th>Design</th><th style="width:110px">In work</th><th style="width:110px">Stage</th><th class="right" style="width:90px">Lines</th><th class="right" style="width:110px">Per unit</th><th class="right" style="width:110px">Units per build</th><th class="right" style="width:120px">Per build</th><th class="right" style="width:120px">Parts to watch</th></tr></thead>
+                <tbody>
+                    @foreach (var d in Designs)
+                    {
+                        var m = DesignMetrics.For(d, Parts);
+                        <tr>
+                            <td class="name"><a href="/designs/@d.Id?tab=bom">@d.Number</a> <span class="muted" style="font-weight:500">@d.Name</span></td>
+                            <td>Rev @d.Revision</td>
+                            <td><span class="tag light">@d.Stage.Label()</span></td>
+                            <td class="right num">@m.BomLines</td>
+                            <td class="right num">@m.UnitCost.ToString("C2", Us)</td>
+                            <td class="right num">@d.BuildQty</td>
+                            <td class="right num"><b>@m.BuildCost.ToString("C2", Us)</b></td>
+                            <td class="right num @(m.PartsAtRisk > 0 ? "warn-text" : "")">@(m.PartsAtRisk == 0 ? "—" : m.PartsAtRisk.ToString())</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+</section>
+
+<div style="height:18px"></div>
+
+<section class="panel">
+    <div class="panel-head"><h2>Buy list for the next builds</h2><span class="aside">Quantity per unit × units per build, combined for designs in work</span></div>
+    <div class="panel-body" style="padding-top:8px">
+        <div class="table-wrap">
+            <table class="data compact">
+                <thead><tr><th style="width:90px">Part</th><th>Description</th><th style="width:170px">MPN</th><th style="width:150px">Supplier</th><th>Used by</th><th class="right" style="width:80px">Qty</th><th class="right" style="width:100px">Cost</th><th class="right" style="width:80px">Lead</th></tr></thead>
+                <tbody>
+                    @foreach (var b in Buy)
+                    {
+                        <tr class="@(b.AtRisk ? "row-bad" : b.Lead >= DesignMetrics.LongLeadWeeks ? "row-warn" : "")">
+                            <td class="code">@if (b.PartId is { } pid) { <a href="/parts/@pid">@b.Number</a> } else { <span class="muted">—</span> }</td>
+                            <td>@b.Description</td>
+                            <td class="mono">@b.Mpn</td>
+                            <td>@b.Supplier</td>
+                            <td style="font-size:13px">@string.Join(", ", b.Designs)</td>
+                            <td class="right num">@b.Qty</td>
+                            <td class="right num">@b.Cost.ToString("C2", Us)</td>
+                            <td class="right num">@(b.Lead is { } w ? $"{w} wk" : "")</td>
+                        </tr>
+                    }
+                </tbody>
+                <tfoot><tr><td colspan="6" class="right"><b>Total</b></td><td class="right num"><b>@Buy.Sum(b => b.Cost).ToString("C2", Us)</b></td><td></td></tr></tfoot>
+            </table>
+        </div>
+        <p class="muted" style="font-size:13px;margin-top:10px">Red: obsolete or not for new designs. Amber: lead time of @DesignMetrics.LongLeadWeeks weeks or more; order these first.</p>
+    </div>
+</section>
+
+@code {
+    private static readonly System.Globalization.CultureInfo Us = System.Globalization.CultureInfo.GetCultureInfo("en-US");
+    private List<Design>? Designs;
+    private Dictionary<int, Part> Parts = [];
+    private Dictionary<int, Supplier> Suppliers = [];
+    private sealed record BuyLine(int? PartId, string Number, string Description, string Mpn, string Supplier, List<string> Designs, int Qty, decimal Cost, int? Lead, bool AtRisk);
+    private List<BuyLine> Buy = [];
+
+    protected override async Task OnInitializedAsync()
+    {
+        Parts = (await PartStore.ListAsync()).ToDictionary(p => p.Id);
+        Suppliers = (await SupplierStore.ListAsync()).ToDictionary(s => s.Id);
+        Designs = (await Store.ListAsync()).Where(d => d.Stage != Stage.OnHold).OrderBy(d => d.Number).ToList();
+        Buy = Designs.Where(d => d.Stage != Stage.Production)
+            .SelectMany(d => Bom.Rows(d, Parts).Select(r => (d, r)))
+            .GroupBy(x => x.r.Part is { } p ? $"P{p.Id}" : $"M{x.r.Mpn}")
+            .Select(g =>
+            {
+                var r = g.First().r;
+                var qty = g.Sum(x => x.r.Line.Qty * Math.Max(1, x.d.BuildQty));
+                return new BuyLine(r.Part?.Id, r.PartNumber, r.Description, r.Mpn,
+                    r.SupplierId is { } s && Suppliers.TryGetValue(s, out var sup) ? sup.Company : "",
+                    g.Select(x => x.d.Number).Distinct().ToList(), qty, qty * r.UnitCost, r.LeadTimeWeeks, r.AtRisk);
+            })
+            .OrderByDescending(b => b.AtRisk).ThenByDescending(b => b.Lead).ToList();
+    }
+
+    private async Task ExportBuy()
+    {
+        var sb = new System.Text.StringBuilder("Part,Description,MPN,Supplier,Used by,Qty,Cost,Lead time (weeks)\n");
+        foreach (var b in Buy)
+            sb.AppendLine(string.Join(",", Csv.Cell(b.Number), Csv.Cell(b.Description), Csv.Cell(b.Mpn), Csv.Cell(b.Supplier), Csv.Cell(string.Join(" ", b.Designs)),
+                b.Qty, b.Cost.ToString("0.00", Us), b.Lead?.ToString() ?? ""));
+        await JS.InvokeVoidAsync("kit.download", $"Buy list {DateTime.Today:yyyy-MM-dd}.csv", "text/csv", sb.ToString());
+    }
+}
