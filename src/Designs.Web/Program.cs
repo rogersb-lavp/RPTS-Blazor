@@ -1,4 +1,6 @@
+using System.Security.Claims;
 using Designs.Core;
+using Designs.Infrastructure;
 using Designs.Web.Services;
 using Tracker.Kit;
 using Tracker.Kit.Auth;
@@ -12,12 +14,11 @@ builder.Services.AddHttpContextAccessor();
 builder.Services.AddKitSignIn("designs.auth");
 builder.Services.AddSingleton<IKitAccounts, DemoAccounts>();
 
-// Data: in-memory demo stores. A database store can replace these two lines later.
-var demo = builder.Configuration.GetValue("Designs:DataMode", "Demo").Equals("Demo", StringComparison.OrdinalIgnoreCase);
-if (!demo) throw new InvalidOperationException("Only Designs:DataMode = Demo is available so far; the database store comes next.");
-builder.Services.AddSingleton<IDesignStore, DemoDesignStore>();
-builder.Services.AddSingleton<ISupplierStore, DemoSupplierStore>();
+// Data: a SQLite file by default (or SQL Server), plus a folder for file-vault bytes. See "Designs" in appsettings.json.
+var storage = builder.Configuration.GetSection("Designs").Get<DesignsStorageOptions>() ?? new DesignsStorageOptions();
+builder.Services.AddDesignsStorage(storage, builder.Environment.ContentRootPath);
 builder.Services.AddScoped<ISearchProvider, DesignSearch>();
+builder.Services.AddScoped<Who>();
 
 // The shared shell from the Tracker Kit.
 builder.Services.AddTrackerKit(o =>
@@ -28,16 +29,21 @@ builder.Services.AddTrackerKit(o =>
     [
         new("/", "dashboard", "Dashboard", ExactMatch: true),
         new("/designs", "chip", "Designs"),
+        new("/parts", "list", "Parts library"),
         new("/suppliers", "truck", "Suppliers"),
     ];
     o.SearchLabel = "Find a design or part";
-    o.SearchPlaceholder = "Find a design by number or name, or a part by MPN";
+    o.SearchPlaceholder = "Find a design, a part number or an MPN";
     o.ContactEmail = builder.Configuration["Designs:ContactEmail"];
     o.ContactSubject = "Design Tracker question";
-    o.DemoBanner = demo ? "Demo data — these designs, parts and suppliers are invented. Changes last until the site restarts." : null;
+    o.DemoBanner = builder.Configuration.GetValue("Designs:ShowDemoBanner", storage.SeedDemo)
+        ? "Demo data — these designs, parts and suppliers are invented. Changes are saved to this site's database."
+        : null;
 });
 
 var app = builder.Build();
+
+await DesignsStorage.InitializeAsync(app.Services);
 
 if (!app.Environment.IsDevelopment())
 {
@@ -52,6 +58,17 @@ app.UseAntiforgery();
 
 app.MapStaticAssets().AllowAnonymous();
 app.MapKitSignIn();
+
+// File downloads from the vault: any version of any file, for signed-in users.
+app.MapGet("/files/{fileId:int}/v/{version:int}", async (int fileId, int version, IFileStore files, IBlobStore blobs) =>
+{
+    var f = await files.GetAsync(fileId);
+    var v = f?.Versions.FirstOrDefault(x => x.Number == version);
+    if (v is null) return Results.NotFound();
+    var stream = blobs.OpenRead(v.BlobKey);
+    return stream is null ? Results.NotFound() : Results.File(stream, v.ContentType, v.FileName, enableRangeProcessing: true);
+});
+
 app.MapRazorComponents<Designs.Web.Components.App>().AddInteractiveServerRenderMode();
 
 app.Run();

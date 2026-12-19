@@ -33,8 +33,9 @@ src/
     Reports/Legacy/     The MVC report code (QPR from 3901.docx, work plan from Generate4work.docx), ported intact
   RPTS.Web/             RPTS app: pages, sign-in, file downloads; its name and menu are set in Program.cs
     Templates/          3901.docx and Generate4work.docx (same files as the MVC app; do not edit casually)
-  Designs.Core/         Design Tracker data and rules: designs, BOM, requirements, suppliers, conversations, files, builds
-  Designs.Web/          Design Tracker app (DTS): dashboard, designs, design page with tabs, suppliers
+  Designs.Core/         Design Tracker data and rules: designs, parts library, BOM, releases and BOM compare, file vault records
+  Designs.Infrastructure/  Design Tracker storage: EF Core (SQLite file or SQL Server) and a folder for file bytes
+  Designs.Web/          Design Tracker app (DTS): dashboard, designs, parts library, suppliers, file downloads
 ```
 
 ### How an app plugs into the kit
@@ -62,7 +63,25 @@ builder.Services.AddScoped<ISearchProvider, DesignSearch>();   // what Ctrl K fi
 
 ### Run the Design Tracker
 
-Set **Designs.Web** as the startup project and press F5 (or run both: right-click the solution → Configure Startup Projects → Multiple). It starts with invented demo designs, parts and suppliers; sign in as `admin`, password `demo`. Changes last until the site restarts; a database store comes next.
+Set **Designs.Web** as the startup project and press F5 (or run both: right-click the solution → Configure Startup Projects → Multiple). Sign in as `admin`, password `demo`.
+
+The first run creates a SQLite database and fills it with invented demo designs, parts and suppliers. Everything you change is saved there.
+
+| Setting (`appsettings.json`, section `Designs`) | Default | Meaning |
+| --- | --- | --- |
+| `Database` | `Sqlite` | `Sqlite` (one file) or `SqlServer` |
+| `ConnectionString` | `designs.db` in the data folder | Required for `SqlServer` |
+| `DataFolder` | `App_Data` (development), `/home/data` (production) | Where the SQLite file and the uploaded files are kept. On Azure App Service, `/home` survives restarts and redeploys. |
+| `SeedDemo` | `true` | Fill an empty database with the demo. Set `false` for real use, and delete `designs.db` and the `blobs` folder to start clean. |
+
+**What it does**
+
+- **Parts library.** Each part has a number (P-0001…), description, category, lifecycle, cost, lead time, and its approved manufacturer parts (the AML) with one preferred. BOM lines point to library parts, so marking a part obsolete flags every design that uses it. Each part page shows where it is used, in work and in releases. A free-text BOM line can be added to the library with one click.
+- **Releases.** A design's `Revision` is the revision in work. Releasing it freezes a snapshot (every BOM value, the requirements, and the exact version of each of that revision's files) and moves the design to the next letter. The first release needs no change request; later ones need a change request to that revision marked Approved, which becomes Released. Released revisions and their files can't be edited.
+- **Compare BOMs** between any two revisions (released or in work): added, removed and changed lines, with what changed.
+- **File vault.** Upload files per revision, check out to lock, check in a new version with a comment, download any version. Files of a released revision are locked.
+
+The database is created with EF Core's `EnsureCreated`. Before changing the schema of a database that holds real data, switch to EF Core migrations.
 
 ## Use the live database
 

@@ -1,0 +1,323 @@
+@inject IFileStore Files
+@inject IBlobStore Blobs
+@inject IReleaseStore ReleaseStore
+@inject Toasts Toasts
+@inject Who Who
+
+@* The file vault for one design: upload, versions, check-out / check-in, download.
+   Changes here are saved at once (they don't wait for the design's Save button). *@
+
+<section class="panel" style="margin-bottom:16px">
+    <div class="panel-head"><h2>Add a file</h2><span class="aside">Up to @MaxMb MB. It becomes version 1.</span></div>
+    <div class="panel-body">
+        <div class="upload-row">
+            <div class="field">
+                <label>Kind</label>
+                <select class="input" @bind="NewKind">
+                    @foreach (var k in Enum.GetValues<FileKind>())
+                    {
+                        <option value="@k">@k.Label()</option>
+                    }
+                </select>
+            </div>
+            <div class="field" style="max-width:110px">
+                <label>Revision</label>
+                <input class="input" @bind="NewRev" />
+            </div>
+            <div class="field grow">
+                <label>Note</label>
+                <input class="input" @bind="NewNote" placeholder="Optional" />
+            </div>
+            <div class="field">
+                <label>File</label>
+                <InputFile class="input" OnChange="AddFile" disabled="@Busy" />
+            </div>
+        </div>
+        @if (Released.Contains(NewRev.Trim().ToUpperInvariant()))
+        {
+            <p class="err" style="margin:8px 0 0">Rev @NewRev is released, so its files are locked. Add new files to Rev @Revision, the revision in work.</p>
+        }
+    </div>
+</section>
+
+@if (List is null)
+{
+    <p class="muted">Loading files…</p>
+}
+else if (List.Count == 0)
+{
+    <div class="empty"><h3>No files yet</h3><p>Add the schematic, Gerbers, drill file, BOM export and pick-and-place for each revision.</p></div>
+}
+else
+{
+    @foreach (var rev in List.Select(f => f.Revision).Distinct(StringComparer.OrdinalIgnoreCase).OrderByDescending(r => r.Length).ThenByDescending(r => r))
+    {
+        var files = List.Where(f => f.Revision.Equals(rev, StringComparison.OrdinalIgnoreCase)).ToList();
+        var locked = Released.Contains(rev.ToUpperInvariant());
+        var missing = Labels.ReleaseSet.Where(k => files.All(f => f.Kind != k)).ToList();
+        <section class="panel" style="margin-bottom:16px">
+            <div class="panel-head">
+                <h2>
+                    Revision @rev
+                    @if (locked)
+                    {
+                        <span class="tag good" style="margin-left:8px"><Icon Name="lock" Size="12" /> Released, locked</span>
+                    }
+                    else if (rev.Equals(Revision, StringComparison.OrdinalIgnoreCase))
+                    {
+                        <span class="tag light" style="margin-left:8px">In work</span>
+                    }
+                </h2>
+                <div class="release">
+                    @foreach (var k in Labels.ReleaseSet)
+                    {
+                        var has = files.Any(f => f.Kind == k);
+                        <span class="rel @(has ? "has" : "")" title="@(has ? "Present" : "Missing")">@(has ? "✓" : "○") @k.Label()</span>
+                    }
+                </div>
+            </div>
+            <div class="panel-body">
+                @if (missing.Count == 0)
+                {
+                    <div class="meter good" style="margin-bottom:12px"><Icon Name="check" Size="16" /> Release set complete: schematic, Gerbers, drill, BOM and pick-and-place.</div>
+                }
+                <div class="table-wrap">
+                    <table class="data">
+                        <thead><tr><th>File</th><th style="width:130px">Kind</th><th style="width:70px" class="right">Ver.</th><th style="width:90px" class="right">Size</th><th style="width:200px">Last checked in</th><th style="width:300px"></th></tr></thead>
+                        <tbody>
+                            @foreach (var f in files)
+                            {
+                                var latest = f.Latest;
+                                var mine = f.CheckedOutBy == Me;
+                                <tr>
+                                    <td class="name">
+                                        @if (latest is not null)
+                                        {
+                                            <a href="/files/@f.Id/v/@latest.Number" download>@f.Name</a>
+                                        }
+                                        else
+                                        {
+                                            @f.Name
+                                        }
+                                        @if (!string.IsNullOrWhiteSpace(f.Note))
+                                        {
+                                            <div class="muted" style="font-size:12.5px;font-weight:500">@f.Note</div>
+                                        }
+                                        @if (f.CheckedOutBy is { } who)
+                                        {
+                                            <div class="lock"><Icon Name="lock" Size="13" /> Checked out by @(mine ? "you" : who) @f.CheckedOutAt?.ToString("MMM d, h:mm tt")</div>
+                                        }
+                                    </td>
+                                    <td>@f.Kind.Label()</td>
+                                    <td class="right num">@latest?.Number</td>
+                                    <td class="right num">@Size(latest?.Size ?? 0)</td>
+                                    <td style="font-size:13px">@latest?.Uploaded.ToString("MMM d, yyyy")<div class="muted">@latest?.UploadedBy</div></td>
+                                    <td class="file-acts">
+                                        @if (locked)
+                                        {
+                                            <span class="muted" style="font-size:12.5px">Locked by the release</span>
+                                        }
+                                        else if (f.CheckedOutBy is null)
+                                        {
+                                            <button class="btn sm" @onclick="() => CheckOut(f)" disabled="@Busy"><Icon Name="lock" Size="14" /> Check out</button>
+                                        }
+                                        else if (mine)
+                                        {
+                                            <label class="btn primary sm file-pick">
+                                                <Icon Name="upload" Size="14" /> Check in new version
+                                                <InputFile style="display:none" OnChange="e => CheckIn(f, e)" disabled="@Busy" />
+                                            </label>
+                                            <button class="btn ghost sm" @onclick="() => UndoCheckOut(f)" disabled="@Busy">Undo</button>
+                                        }
+                                        else
+                                        {
+                                            <button class="btn ghost sm" title="Break @(f.CheckedOutBy)'s lock" @onclick="() => UndoCheckOut(f)" disabled="@Busy">Unlock</button>
+                                        }
+                                        <button class="btn ghost sm" @onclick="() => Toggle(f.Id)">@(Open.Contains(f.Id) ? "Hide" : "History")</button>
+                                        @if (!locked && !InAnyRelease(f.Id))
+                                        {
+                                            <button class="btn ghost icon" title="Delete file" aria-label="Delete file" @onclick="() => AskDeleteFile = f"><Icon Name="trash" Size="16" /></button>
+                                        }
+                                    </td>
+                                </tr>
+                                @if (Open.Contains(f.Id))
+                                {
+                                    <tr class="sub-row">
+                                        <td colspan="6">
+                                            @if (mine)
+                                            {
+                                                <div class="field" style="max-width:520px;margin-bottom:8px">
+                                                    <label>Comment for your next check-in</label>
+                                                    <input class="input cell" @bind="CheckInComment" placeholder="What changed in this version" />
+                                                </div>
+                                            }
+                                            <table class="data compact">
+                                                <thead><tr><th style="width:60px">Ver.</th><th>File name</th><th style="width:90px" class="right">Size</th><th style="width:170px">Checked in</th><th>Comment</th></tr></thead>
+                                                <tbody>
+                                                    @foreach (var v in f.Versions.OrderByDescending(v => v.Number))
+                                                    {
+                                                        <tr>
+                                                            <td class="num"><a href="/files/@f.Id/v/@v.Number" download>v@(v.Number)</a></td>
+                                                            <td class="mono">@v.FileName</td>
+                                                            <td class="right num">@Size(v.Size)</td>
+                                                            <td style="font-size:13px">@v.Uploaded.ToString("MMM d, yyyy h:mm tt")<div class="muted">@v.UploadedBy</div></td>
+                                                            <td>@v.Comment</td>
+                                                        </tr>
+                                                    }
+                                                </tbody>
+                                            </table>
+                                        </td>
+                                    </tr>
+                                }
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+    }
+}
+
+<ConfirmDialog Open="AskDeleteFile is not null" OpenChanged="v => { if (!v) AskDeleteFile = null; }" Title="Delete this file?" ConfirmText="Delete file" Danger="true" OnConfirm="DeleteFile">
+    <p>@AskDeleteFile?.Name and all its versions will be removed from the vault.</p>
+</ConfirmDialog>
+
+@code {
+    [Parameter, EditorRequired] public int DesignId { get; set; }
+    [Parameter, EditorRequired] public string Revision { get; set; } = "";
+    [Parameter] public EventCallback OnChanged { get; set; }
+
+    private const int MaxMb = 100;
+    private List<DesignFile>? List;
+    private HashSet<string> Released = new(StringComparer.OrdinalIgnoreCase);
+    private HashSet<int> Pinned = [];
+    private readonly HashSet<int> Open = [];
+    private FileKind NewKind = FileKind.Schematic;
+    private string NewRev = "", NewNote = "", CheckInComment = "", Me = "";
+    private bool Busy;
+    private DesignFile? AskDeleteFile;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        Me = await Who.NameAsync();
+        if (NewRev.Length == 0 || Released.Contains(NewRev)) NewRev = Revision;
+        await Load();
+    }
+
+    private async Task Load()
+    {
+        List = await Files.ListAsync(DesignId);
+        var releases = await ReleaseStore.ListAsync(DesignId);
+        Released = releases.Select(r => r.Revision.ToUpperInvariant()).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        Pinned = releases.SelectMany(r => r.Snapshot.Files.Select(f => f.FileId)).ToHashSet();
+    }
+
+    private bool InAnyRelease(int fileId) => Pinned.Contains(fileId);
+
+    private void Toggle(int id)
+    {
+        if (!Open.Remove(id)) Open.Add(id);
+    }
+
+    private async Task<FileVersion?> Store(IBrowserFile file, int number, string comment)
+    {
+        try
+        {
+            await using var s = file.OpenReadStream(MaxMb * 1024L * 1024L);
+            var (key, size) = await Blobs.SaveAsync(s);
+            return new FileVersion
+            {
+                Number = number, BlobKey = key, FileName = file.Name, Size = size, Uploaded = DateTime.Now, UploadedBy = Me, Comment = comment,
+                ContentType = string.IsNullOrWhiteSpace(file.ContentType) ? Designs.Infrastructure.ContentTypes.For(file.Name) : file.ContentType,
+            };
+        }
+        catch (IOException)
+        {
+            Toasts.Show($"{file.Name} is larger than {MaxMb} MB.", error: true);
+            return null;
+        }
+    }
+
+    private async Task AddFile(InputFileChangeEventArgs e)
+    {
+        var rev = NewRev.Trim().ToUpperInvariant();
+        if (rev.Length == 0) rev = Revision;
+        if (Released.Contains(rev)) { Toasts.Show($"Rev {rev} is released and locked.", error: true); return; }
+        Busy = true;
+        try
+        {
+            var v = await Store(e.File, 1, "First version");
+            if (v is null) return;
+            await Files.AddAsync(new DesignFile { DesignId = DesignId, Revision = rev, Kind = NewKind, Name = e.File.Name, Note = NewNote.Trim(), Added = DateTime.Now, Versions = [v] });
+            NewNote = "";
+            Toasts.Show($"Added {e.File.Name} to Rev {rev}.");
+            await Load();
+            await OnChanged.InvokeAsync();
+        }
+        finally { Busy = false; }
+    }
+
+    private async Task CheckOut(DesignFile f)
+    {
+        var fresh = await Files.GetAsync(f.Id);
+        if (fresh is null) return;
+        if (fresh.CheckedOutBy is { } other) { Toasts.Show($"{other} checked it out first.", error: true); await Load(); return; }
+        fresh.CheckedOutBy = Me;
+        fresh.CheckedOutAt = DateTime.Now;
+        await Files.UpdateAsync(fresh);
+        Open.Add(f.Id);
+        Toasts.Show($"Checked out {f.Name}. Download it, edit it, then check in the new version.");
+        await Load();
+    }
+
+    private async Task UndoCheckOut(DesignFile f)
+    {
+        var fresh = await Files.GetAsync(f.Id);
+        if (fresh is null) return;
+        fresh.CheckedOutBy = null;
+        fresh.CheckedOutAt = null;
+        await Files.UpdateAsync(fresh);
+        Toasts.Show($"{f.Name} is no longer checked out.");
+        await Load();
+    }
+
+    private async Task CheckIn(DesignFile f, InputFileChangeEventArgs e)
+    {
+        Busy = true;
+        try
+        {
+            var fresh = await Files.GetAsync(f.Id);
+            if (fresh is null || fresh.CheckedOutBy != Me) { Toasts.Show("Check the file out before checking in a new version.", error: true); await Load(); return; }
+            var v = await Store(e.File, (fresh.Latest?.Number ?? 0) + 1, CheckInComment.Trim());
+            if (v is null) return;
+            fresh.Versions.Add(v);
+            fresh.CheckedOutBy = null;
+            fresh.CheckedOutAt = null;
+            await Files.UpdateAsync(fresh);
+            CheckInComment = "";
+            Toasts.Show($"Checked in {f.Name} as version {v.Number}.");
+            await Load();
+        }
+        finally { Busy = false; }
+    }
+
+    private async Task DeleteFile()
+    {
+        if (AskDeleteFile is { } f)
+        {
+            await Files.DeleteAsync(f.Id);
+            Toasts.Show($"Deleted {f.Name}.");
+            AskDeleteFile = null;
+            await Load();
+            await OnChanged.InvokeAsync();
+        }
+    }
+
+    private static string Size(long b) => b switch
+    {
+        0 => "",
+        < 1024 => $"{b} B",
+        < 1024 * 1024 => $"{b / 1024.0:0.#} KB",
+        _ => $"{b / 1024.0 / 1024.0:0.#} MB",
+    };
+}

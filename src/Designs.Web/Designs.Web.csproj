@@ -12,6 +12,7 @@
   <ItemGroup>
     <ProjectReference Include="..\Tracker.Kit\Tracker.Kit.csproj" />
     <ProjectReference Include="..\Designs.Core\Designs.Core.csproj" />
+    <ProjectReference Include="..\Designs.Infrastructure\Designs.Infrastructure.csproj" />
   </ItemGroup>
 
 </Project>

@@ -1,6 +1,6 @@
 namespace Designs.Core;
 
-/// <summary>Where designs are kept. The demo store keeps them in memory; a database store can replace it later.</summary>
+/// <summary>Designs, each saved and loaded whole (notes, requirements, BOM, conversations, tasks, builds, changes).</summary>
 public interface IDesignStore
 {
     Task<List<Design>> ListAsync(CancellationToken ct = default);
@@ -18,6 +18,43 @@ public interface ISupplierStore
     Task UpdateAsync(Supplier supplier, CancellationToken ct = default);
 }
 
+/// <summary>The shared parts library.</summary>
+public interface IPartStore
+{
+    Task<List<Part>> ListAsync(CancellationToken ct = default);
+    Task<Part?> GetAsync(int id, CancellationToken ct = default);
+    /// <summary>Adds a part; gives it the next "P-0000" number when it has none.</summary>
+    Task<int> AddAsync(Part part, CancellationToken ct = default);
+    Task UpdateAsync(Part part, CancellationToken ct = default);
+    Task DeleteAsync(int id, CancellationToken ct = default);
+}
+
+/// <summary>Released revisions. Releases are added, never changed.</summary>
+public interface IReleaseStore
+{
+    Task<List<Release>> ListAsync(int designId, CancellationToken ct = default);
+    Task<int> AddAsync(Release release, CancellationToken ct = default);
+}
+
+/// <summary>The file vault's records; the bytes live in <see cref="IBlobStore"/>.</summary>
+public interface IFileStore
+{
+    Task<List<DesignFile>> ListAsync(int designId, CancellationToken ct = default);
+    Task<DesignFile?> GetAsync(int id, CancellationToken ct = default);
+    Task<int> AddAsync(DesignFile file, CancellationToken ct = default);
+    Task UpdateAsync(DesignFile file, CancellationToken ct = default);
+    Task DeleteAsync(int id, CancellationToken ct = default);
+}
+
+/// <summary>Where file bytes are kept (a folder on disk today; cloud storage later).</summary>
+public interface IBlobStore
+{
+    /// <summary>Saves the stream and returns its key and size.</summary>
+    Task<(string Key, long Size)> SaveAsync(Stream content, CancellationToken ct = default);
+    /// <summary>Opens a saved blob for reading; null when it is missing.</summary>
+    Stream? OpenRead(string key);
+}
+
 public static class Ids
 {
     /// <summary>Gives every item in a list without an id the next free number.</summary>
@@ -33,7 +70,6 @@ public static class Ids
         Fill(d.Requirements, x => x.Id, (x, v) => x.Id = v);
         Fill(d.Bom, x => x.Id, (x, v) => x.Id = v);
         Fill(d.Conversations, x => x.Id, (x, v) => x.Id = v);
-        Fill(d.Files, x => x.Id, (x, v) => x.Id = v);
         Fill(d.Tasks, x => x.Id, (x, v) => x.Id = v);
         Fill(d.Builds, x => x.Id, (x, v) => x.Id = v);
         Fill(d.Changes, x => x.Id, (x, v) => x.Id = v);

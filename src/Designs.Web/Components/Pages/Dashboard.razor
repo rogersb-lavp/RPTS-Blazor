@@ -1,6 +1,7 @@
 @page "/"
 @inject IDesignStore Store
 @inject ISupplierStore Suppliers
+@inject IPartStore PartStore
 
 <PageTitle>Dashboard · Design Tracker</PageTitle>
 
@@ -157,17 +158,18 @@
             {
                 <div class="table-wrap">
                     <table class="data compact">
-                        <thead><tr><th>Part</th><th>Description</th><th>Design</th><th>Supplier</th><th class="right">Lead time</th><th>Lifecycle</th></tr></thead>
+                        <thead><tr><th>Part</th><th>MPN</th><th>Description</th><th>Design</th><th>Supplier</th><th class="right">Lead time</th><th>Lifecycle</th></tr></thead>
                         <tbody>
                             @foreach (var w in Watch)
                             {
                                 <tr>
-                                    <td class="code">@w.B.Mpn</td>
+                                    <td class="code">@if (w.B.Part is { } wp) { <a href="/parts/@wp.Id">@wp.Number</a> } else { <span class="muted">—</span> }</td>
+                                    <td class="mono">@w.B.Mpn</td>
                                     <td>@w.B.Description</td>
                                     <td><a href="/designs/@w.D.Id?tab=bom">@w.D.Number</a></td>
                                     <td>@SupplierName(w.B.SupplierId)</td>
-                                    <td class="right num @(w.B.LeadTimeWeeks >= DesignMetrics.LongLeadWeeks ? "warn-text" : "")">@(w.B.LeadTimeWeeks is { } lt ? $"{lt} wk" : "")</td>
-                                    <td class="@(w.B.Lifecycle is Lifecycle.Obsolete or Lifecycle.NotForNewDesigns ? "bad-text" : "")">@w.B.Lifecycle.Label()</td>
+                                    <td class="right num @(w.B.LongLead ? "warn-text" : "")">@(w.B.LeadTimeWeeks is { } lt ? $"{lt} wk" : "")</td>
+                                    <td class="@(w.B.AtRisk ? "bad-text" : "")">@w.B.Lifecycle.Label()</td>
                                 </tr>
                             }
                         </tbody>
@@ -183,7 +185,7 @@
     private List<Item>? Items;
     private List<Item> Active = [], Attention = [];
     private List<(Design D, Conversation C)> DueSoon = [];
-    private List<(Design D, BomLine B)> Watch = [];
+    private List<(Design D, BomRow B)> Watch = [];
     private List<Supplier> SupplierList = [];
     private int PartsAtRisk, LateFollowUps, ReqVerified, ReqTotal;
     private readonly DateTime Today = DateTime.Today;
@@ -191,7 +193,8 @@
     protected override async Task OnInitializedAsync()
     {
         SupplierList = await Suppliers.ListAsync();
-        Items = (await Store.ListAsync()).Select(d => new Item(d, DesignMetrics.For(d))).OrderBy(i => i.D.Number).ToList();
+        var parts = (await PartStore.ListAsync()).ToDictionary(p => p.Id);
+        Items = (await Store.ListAsync()).Select(d => new Item(d, DesignMetrics.For(d, parts))).OrderBy(i => i.D.Number).ToList();
         Active = Items.Where(i => i.D.Stage is not (Stage.Production or Stage.OnHold)).ToList();
         Attention = Active.Where(i => i.M.Health is DesignHealth.Late or DesignHealth.AtRisk or DesignHealth.Watch)
             .OrderByDescending(i => i.M.Health).ToList();
@@ -202,9 +205,9 @@
             .Where(x => !x.c.Done && x.c.FollowUp is { } f && f <= Today.AddDays(7))
             .OrderBy(x => x.c.FollowUp).ToList();
         LateFollowUps = DueSoon.Count(x => x.C.FollowUp < Today);
-        Watch = Active.SelectMany(i => i.D.Bom.Select(b => (i.D, b)))
-            .Where(x => x.b.Lifecycle is Lifecycle.Obsolete or Lifecycle.NotForNewDesigns || x.b.LeadTimeWeeks >= DesignMetrics.LongLeadWeeks)
-            .OrderBy(x => x.b.Lifecycle is Lifecycle.Obsolete or Lifecycle.NotForNewDesigns ? 0 : 1).ThenByDescending(x => x.b.LeadTimeWeeks).ToList();
+        Watch = Active.SelectMany(i => Bom.Rows(i.D, parts).Select(b => (i.D, b)))
+            .Where(x => x.b.AtRisk || x.b.LongLead)
+            .OrderBy(x => x.b.AtRisk ? 0 : 1).ThenByDescending(x => x.b.LeadTimeWeeks).ToList();
     }
 
     private string? SupplierName(int? id) => SupplierList.FirstOrDefault(s => s.Id == id)?.Company;

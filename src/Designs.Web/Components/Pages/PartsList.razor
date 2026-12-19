@@ -1,0 +1,123 @@
+@page "/parts"
+@inject IPartStore Parts
+@inject IDesignStore Designs
+@inject NavigationManager Nav
+@inject IJSRuntime JS
+
+<PageTitle>Parts library · Design Tracker</PageTitle>
+
+<div class="page-head">
+    <div class="titles">
+        <h1>Parts library</h1>
+        <p>One record per part, shared by every design. Mark a part obsolete here and every design that uses it shows the warning.</p>
+    </div>
+    <div class="actions">
+        <button class="btn" @onclick="Export"><Icon Name="download" /> Export CSV</button>
+        <button class="btn primary" @onclick="AddPart"><Icon Name="plus" /> New part</button>
+    </div>
+</div>
+
+<div class="toolbar">
+    <div class="grow input-wrap">
+        <span class="prefix"><Icon Name="search" Size="15" /></span>
+        <input class="input" placeholder="Search part number, description, MPN or maker" @bind="Q" @bind:event="oninput" aria-label="Search parts" />
+    </div>
+    <select class="input" style="width:auto" @bind="Cat" aria-label="Category">
+        <option value="">All categories</option>
+        @foreach (var c in Categories)
+        {
+            <option value="@c">@c</option>
+        }
+    </select>
+    <div class="seg" role="group" aria-label="Lifecycle">
+        @foreach (var s in new[] { "All", "To watch", "Unused" })
+        {
+            <button class="@(Show == s ? "on" : "")" @onclick="() => Show = s">@s</button>
+        }
+    </div>
+</div>
+
+@if (All is null)
+{
+    <p class="muted">Loading…</p>
+    return;
+}
+
+<div class="table-wrap">
+    <table class="data">
+        <thead>
+            <tr>
+                <th>Part</th><th>Description</th><th>Category</th><th>Preferred MPN</th><th>Maker</th>
+                <th class="right">Unit $</th><th class="right">Lead</th><th>Lifecycle</th><th class="right">Used in</th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var p in Shown)
+            {
+                var used = UsedIn(p.Id);
+                <tr class="link @(Risky(p) ? "row-bad" : p.LeadTimeWeeks >= DesignMetrics.LongLeadWeeks ? "row-warn" : "")" @onclick="() => Nav.NavigateTo(Link(p))">
+                    <td class="code"><a href="@Link(p)" @onclick:stopPropagation="true">@p.Number</a></td>
+                    <td class="name" style="font-weight:600">@p.Description</td>
+                    <td>@p.Category</td>
+                    <td class="mono">@p.Preferred?.Mpn @if (p.Sources.Count > 1) { <span class="muted">+@(p.Sources.Count - 1)</span> }</td>
+                    <td>@p.Preferred?.Manufacturer</td>
+                    <td class="right num">@p.UnitCost.ToString("0.00##", Us)</td>
+                    <td class="right num">@(p.LeadTimeWeeks is { } w ? $"{w} wk" : "")</td>
+                    <td class="@(Risky(p) ? "bad-text" : "")">@p.Lifecycle.Label()</td>
+                    <td class="right num">@(used == 0 ? "—" : $"{used} design{(used == 1 ? "" : "s")}")</td>
+                </tr>
+            }
+        </tbody>
+    </table>
+</div>
+@if (!Shown.Any())
+{
+    <div class="empty"><h3>No parts match</h3><p>Try a different search, or add a new part.</p></div>
+}
+
+@code {
+    private static readonly System.Globalization.CultureInfo Us = System.Globalization.CultureInfo.GetCultureInfo("en-US");
+    private List<Part>? All;
+    private List<Design> AllDesigns = [];
+    private string Q = "", Cat = "", Show = "All";
+
+    private IEnumerable<string> Categories => (All ?? []).Select(p => p.Category).Where(c => c.Length > 0).Distinct().Order();
+
+    private IEnumerable<Part> Shown => (All ?? [])
+        .Where(p => Cat.Length == 0 || p.Category == Cat)
+        .Where(p => Show switch
+        {
+            "To watch" => Risky(p) || p.LeadTimeWeeks >= DesignMetrics.LongLeadWeeks,
+            "Unused" => UsedIn(p.Id) == 0,
+            _ => true,
+        })
+        .Where(p => Q.Trim().Length == 0
+            || p.Number.Contains(Q.Trim(), StringComparison.OrdinalIgnoreCase)
+            || p.Description.Contains(Q.Trim(), StringComparison.OrdinalIgnoreCase)
+            || p.Sources.Any(s => s.Mpn.Contains(Q.Trim(), StringComparison.OrdinalIgnoreCase) || s.Manufacturer.Contains(Q.Trim(), StringComparison.OrdinalIgnoreCase)));
+
+    protected override async Task OnInitializedAsync()
+    {
+        All = await Parts.ListAsync();
+        AllDesigns = await Designs.ListAsync();
+    }
+
+    private int UsedIn(int partId) => AllDesigns.Count(d => d.Bom.Any(b => b.PartId == partId));
+    private static bool Risky(Part p) => p.Lifecycle is Lifecycle.Obsolete or Lifecycle.NotForNewDesigns;
+    private static string Link(Part p) => $"/parts/{p.Id}";
+
+    private async Task AddPart()
+    {
+        var id = await Parts.AddAsync(new Part { Description = "New part" });
+        Nav.NavigateTo($"/parts/{id}");
+    }
+
+    private async Task Export()
+    {
+        var sb = new System.Text.StringBuilder("Part,Description,Category,Preferred MPN,Maker,Unit cost,Lead time (weeks),Lifecycle,Used in designs\n");
+        foreach (var p in Shown)
+            sb.AppendLine(string.Join(",", Csv.Cell(p.Number), Csv.Cell(p.Description), Csv.Cell(p.Category), Csv.Cell(p.Preferred?.Mpn), Csv.Cell(p.Preferred?.Manufacturer),
+                p.UnitCost.ToString("0.00##", Us), p.LeadTimeWeeks?.ToString() ?? "", Csv.Cell(p.Lifecycle.Label()), UsedIn(p.Id)));
+        await JS.InvokeVoidAsync("kit.download", $"Parts library {DateTime.Today:yyyy-MM-dd}.csv", "text/csv", sb.ToString());
+    }
+}

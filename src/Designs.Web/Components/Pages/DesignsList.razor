@@ -1,5 +1,6 @@
 @page "/designs"
 @inject IDesignStore Store
+@inject IPartStore PartStore
 @inject NavigationManager Nav
 @inject IJSRuntime JS
 
@@ -52,7 +53,7 @@ else
                 @foreach (var i in Shown)
                 {
                     <tr class="link" @onclick="() => Nav.NavigateTo(Link(i.D))">
-                        <td class="code">@i.D.Number<div class="muted" style="font-weight:500;font-size:12.5px">Rev @i.D.Revision</div></td>
+                        <td class="code">@i.D.Number<div class="muted" style="font-weight:500;font-size:12.5px">Rev @i.D.Revision in work</div></td>
                         <td class="name">
                             <a href="@Link(i.D)" @onclick:stopPropagation="true">@i.D.Name</a>
                             <div class="muted" style="font-weight:500;font-size:13px">@i.D.Owner</div>
@@ -89,7 +90,8 @@ else
 
     protected override async Task OnInitializedAsync()
     {
-        All = (await Store.ListAsync()).Select(d => new Item(d, DesignMetrics.For(d))).OrderBy(i => i.D.Number).ToList();
+        var parts = (await PartStore.ListAsync()).ToDictionary(p => p.Id);
+        All = (await Store.ListAsync()).Select(d => new Item(d, DesignMetrics.For(d, parts))).OrderBy(i => i.D.Number).ToList();
         Filter();
     }
 

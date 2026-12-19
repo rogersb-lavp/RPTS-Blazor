@@ -1,0 +1,266 @@
+@page "/parts/{Id:int}"
+@implements IDisposable
+@inject IPartStore Parts
+@inject IDesignStore Designs
+@inject ISupplierStore Suppliers
+@inject IReleaseStore Releases
+@inject NavigationManager Nav
+@inject Toasts Toasts
+
+<PageTitle>@(P?.Number ?? "Part") · Design Tracker</PageTitle>
+
+@if (P is null)
+{
+    @if (Loaded)
+    {
+        <div class="empty"><h3>That part was not found</h3><p><a href="/parts">Back to the parts library</a></p></div>
+    }
+    else
+    {
+        <p class="muted">Loading…</p>
+    }
+    return;
+}
+
+<div class="crumbs"><a href="/parts">Parts library</a> / @P.Number</div>
+<div class="proj-head">
+    <div>
+        <div class="proj-code">
+            <span class="shield">@P.Number</span>
+            @if (P.Lifecycle != Lifecycle.Active)
+            {
+                <span class="tag @(P.Lifecycle == Lifecycle.Unknown ? "light" : "warn")">@P.Lifecycle.Label()</span>
+            }
+        </div>
+        <h1 class="proj-title">@(string.IsNullOrWhiteSpace(P.Description) ? "New part" : P.Description)</h1>
+        <div class="people">
+            <div><span>Used in</span> <b>@UsedCount design@(UsedCount == 1 ? "" : "s")</b></div>
+            <div><span>Updated</span> <b>@P.Updated.ToString("MMM d, yyyy")</b></div>
+        </div>
+    </div>
+    <div class="actions">
+        <button class="btn danger icon" title="@(Uses.Count > 0 ? "In use: remove it from every BOM first" : "Delete part")" aria-label="Delete part"
+                disabled="@(Uses.Count > 0)" @onclick="() => AskDelete = true"><Icon Name="trash" /></button>
+    </div>
+</div>
+
+@if (P.Lifecycle is Lifecycle.Obsolete or Lifecycle.NotForNewDesigns && Uses.Count > 0)
+{
+    <div class="notice warn"><b>@P.Lifecycle.Label()</b>, and still used by @Uses.Count BOM line@(Uses.Count == 1 ? "" : "s") below. Those designs show it under "Needs attention".</div>
+}
+
+<div class="grid cols-12">
+    <section class="panel span-7">
+        <div class="panel-head"><h2>Part details</h2></div>
+        <div class="panel-body">
+            <div class="form-grid">
+                <div class="field"><label>Part number</label><input class="input" @bind="P.Number" @bind:after="Touch" /></div>
+                <div class="field"><label>Category</label><input class="input" list="cats" @bind="P.Category" @bind:after="Touch" /></div>
+                <div class="field wide"><label>Description</label><input class="input" @bind="P.Description" @bind:after="Touch" /></div>
+                <div class="field">
+                    <label>Lifecycle</label>
+                    <select class="input" @bind="P.Lifecycle" @bind:after="Touch">
+                        @foreach (var l in Enum.GetValues<Lifecycle>())
+                        {
+                            <option value="@l">@l.Label()</option>
+                        }
+                    </select>
+                </div>
+                <div class="field"><label>Unit cost ($)</label><input class="input money" type="number" step="0.0001" min="0" @bind="P.UnitCost" @bind:after="Touch" /></div>
+                <div class="field"><label>Lead time (weeks)</label><input class="input" type="number" min="0" @bind="P.LeadTimeWeeks" @bind:after="Touch" /></div>
+                <div class="field wide"><label>Notes</label><textarea class="input" rows="2" @bind="P.Notes" @bind:after="Touch"></textarea></div>
+            </div>
+            <datalist id="cats">
+                @foreach (var c in Cats)
+                {
+                    <option value="@c"></option>
+                }
+            </datalist>
+        </div>
+    </section>
+
+    <section class="panel span-5 flush">
+        <div class="panel-head"><h2>Where used</h2><span class="aside">In-work BOMs and releases</span></div>
+        <div class="panel-body">
+            @if (Uses.Count == 0 && InReleases.Count == 0)
+            {
+                <div class="empty">Not used in any design yet.</div>
+            }
+            else
+            {
+                <ul class="list">
+                    @foreach (var u in Uses)
+                    {
+                        <li>
+                            <div class="what">
+                                <a href="/designs/@u.D.Id?tab=bom">@u.D.Number</a> <span class="muted">Rev @u.D.Revision in work</span>
+                                <div>@u.D.Name: @u.L.RefDes, qty @u.L.Qty</div>
+                            </div>
+                        </li>
+                    }
+                    @foreach (var r in InReleases)
+                    {
+                        <li>
+                            <div class="what">
+                                <a href="/designs/@r.D.Id?tab=releases">@r.D.Number</a> <span class="tag light">Rev @r.Rev released</span>
+                                <div class="muted">@r.D.Name</div>
+                            </div>
+                        </li>
+                    }
+                </ul>
+            }
+        </div>
+    </section>
+
+    <section class="panel span-12">
+        <div class="panel-head">
+            <h2>Approved manufacturer parts</h2>
+            <span class="aside">The actual parts you may buy for @P.Number. The preferred one shows on BOMs.</span>
+        </div>
+        <div class="panel-body" style="padding-top:8px">
+            <div class="tab-actions"><button class="btn primary sm" @onclick="AddSource"><Icon Name="plus" /> Add manufacturer part</button></div>
+            <div class="table-wrap">
+                <table class="data edit">
+                    <thead><tr><th style="width:200px">Maker</th><th style="width:200px">MPN</th><th style="width:190px">Supplier</th><th>Supplier part no.</th><th style="width:90px">Approved</th><th style="width:90px">Preferred</th><th style="width:44px"></th></tr></thead>
+                    <tbody>
+                        @foreach (var s in P.Sources)
+                        {
+                            <tr>
+                                <td><input class="input cell" @bind="s.Manufacturer" @bind:after="Touch" aria-label="Maker" /></td>
+                                <td><input class="input cell mono" @bind="s.Mpn" @bind:after="Touch" aria-label="MPN" /></td>
+                                <td>
+                                    <select class="input cell" @bind="s.SupplierId" @bind:after="Touch" aria-label="Supplier">
+                                        <option value="">—</option>
+                                        @foreach (var sup in SupplierList)
+                                        {
+                                            <option value="@sup.Id">@sup.Company</option>
+                                        }
+                                    </select>
+                                </td>
+                                <td><input class="input cell mono" @bind="s.SupplierPart" @bind:after="Touch" aria-label="Supplier part number" /></td>
+                                <td class="center"><input type="checkbox" class="cell-check" @bind="s.Approved" @bind:after="Touch" aria-label="Approved" /></td>
+                                <td class="center"><input type="radio" class="cell-check" name="preferred" checked="@s.Preferred" @onchange="() => Prefer(s)" aria-label="Preferred" /></td>
+                                <td><button class="btn ghost icon" title="Remove" aria-label="Remove manufacturer part" @onclick="() => { P.Sources.Remove(s); Touch(); }"><Icon Name="trash" Size="16" /></button></td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+            @if (P.Sources.Count == 0)
+            {
+                <div class="empty">No manufacturer parts yet. Add at least one so BOMs can show what to buy.</div>
+            }
+        </div>
+    </section>
+</div>
+
+@if (Dirty)
+{
+    <div class="savebar">
+        <div class="msg"><b>Unsaved changes</b> to @P.Number</div>
+        <button class="btn" @onclick="Load">Discard</button>
+        <button class="btn primary" @onclick="Save">Save changes</button>
+    </div>
+}
+
+<ConfirmDialog @bind-Open="AskDelete" Title="Delete this part?" ConfirmText="Delete part" Danger="true" OnConfirm="Delete">
+    <p>@P.Number, @P.Description, will be removed from the library. Released revisions keep their own copy of its details.</p>
+</ConfirmDialog>
+
+<ConfirmDialog @bind-Open="AskLeave" Title="Leave without saving?" ConfirmText="Discard changes" Danger="true" OnConfirm="ConfirmLeave">
+    <p>You have unsaved changes to @P.Number.</p>
+</ConfirmDialog>
+
+@code {
+    [Parameter] public int Id { get; set; }
+    private Part? P;
+    private bool Loaded, Dirty, AskDelete, AskLeave;
+    private List<Supplier> SupplierList = [];
+    private List<string> Cats = [];
+    private List<(Design D, BomLine L)> Uses = [];
+    private List<(Design D, string Rev)> InReleases = [];
+    private int UsedCount => Uses.Select(u => u.D.Id).Distinct().Count();
+    private string? _leaveTo;
+    private IDisposable? _nav;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        SupplierList = await Suppliers.ListAsync();
+        Cats = (await Parts.ListAsync()).Select(p => p.Category).Where(c => c.Length > 0).Distinct().Order().ToList();
+        await Load();
+    }
+
+    protected override void OnAfterRender(bool firstRender)
+    {
+        if (firstRender) _nav = Nav.RegisterLocationChangingHandler(OnLeaving);
+    }
+
+    private async Task Load()
+    {
+        var p = await Parts.GetAsync(Id);
+        P = p is null ? null : Copy.Deep(p);
+        Loaded = true;
+        Dirty = false;
+        if (P is null) return;
+        var designs = await Designs.ListAsync();
+        Uses = designs.SelectMany(d => d.Bom.Where(b => b.PartId == Id).Select(b => (d, b))).ToList();
+        InReleases = [];
+        foreach (var d in designs)
+            foreach (var r in await Releases.ListAsync(d.Id))
+                if (r.Snapshot.Bom.Any(b => b.PartNumber == P.Number)) InReleases.Add((d, r.Revision));
+    }
+
+    private void Touch() => Dirty = true;
+
+    private void AddSource()
+    {
+        P!.Sources.Add(new ManufacturerPart { Approved = true, Preferred = P.Sources.Count == 0 });
+        Touch();
+    }
+
+    private void Prefer(ManufacturerPart s)
+    {
+        foreach (var x in P!.Sources) x.Preferred = ReferenceEquals(x, s);
+        Touch();
+    }
+
+    private async Task Save()
+    {
+        if (string.IsNullOrWhiteSpace(P!.Number)) { Toasts.Show("Give the part a number.", error: true); return; }
+        var clash = (await Parts.ListAsync()).Any(x => x.Id != P.Id && x.Number.Equals(P.Number.Trim(), StringComparison.OrdinalIgnoreCase));
+        if (clash) { Toasts.Show($"{P.Number} is already used by another part.", error: true); return; }
+        P.Number = P.Number.Trim();
+        await Parts.UpdateAsync(Copy.Deep(P));
+        await Load();
+        Toasts.Show($"Saved {P!.Number}.");
+    }
+
+    private async Task Delete()
+    {
+        await Parts.DeleteAsync(Id);
+        Dirty = false;
+        Toasts.Show("Part deleted.");
+        Nav.NavigateTo("/parts");
+    }
+
+    private ValueTask OnLeaving(LocationChangingContext ctx)
+    {
+        if (Dirty)
+        {
+            ctx.PreventNavigation();
+            _leaveTo = ctx.TargetLocation;
+            AskLeave = true;
+            StateHasChanged();
+        }
+        return ValueTask.CompletedTask;
+    }
+
+    private void ConfirmLeave()
+    {
+        Dirty = false;
+        AskLeave = false;
+        if (_leaveTo is { } to) Nav.NavigateTo(to);
+    }
+
+    public void Dispose() => _nav?.Dispose();
+}

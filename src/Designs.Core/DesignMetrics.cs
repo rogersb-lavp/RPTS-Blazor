@@ -25,13 +25,14 @@ public sealed record DesignMetrics
     /// <summary>A part is "long lead" at this many weeks or more.</summary>
     public const int LongLeadWeeks = 12;
 
-    public static DesignMetrics For(Design d, DateTime? today = null)
+    public static DesignMetrics For(Design d, IReadOnlyDictionary<int, Part> parts, DateTime? today = null)
     {
         var now = (today ?? DateTime.Today).Date;
-        var unit = d.Bom.Sum(b => b.Qty * b.UnitCost);
-        var obsolete = d.Bom.Count(b => b.Lifecycle is Lifecycle.Obsolete or Lifecycle.NotForNewDesigns);
-        var longLead = d.Bom.Count(b => b.LeadTimeWeeks >= LongLeadWeeks);
-        var atRisk = d.Bom.Count(b => b.Lifecycle is Lifecycle.Obsolete or Lifecycle.NotForNewDesigns || b.LeadTimeWeeks >= LongLeadWeeks);
+        var bom = Bom.Rows(d, parts);
+        var unit = bom.Sum(b => b.Extended);
+        var obsolete = bom.Count(b => b.AtRisk);
+        var longLead = bom.Count(b => b.LongLead);
+        var atRisk = bom.Count(b => b.AtRisk || b.LongLead);
         var work = d.Tasks.Where(t => !t.Milestone).ToList();
         var tasksLate = d.Tasks.Count(t => t.Pct < 100 && t.Due is { } due && due < now);
         var openFollow = d.Conversations.Where(c => !c.Done && c.FollowUp is not null).ToList();

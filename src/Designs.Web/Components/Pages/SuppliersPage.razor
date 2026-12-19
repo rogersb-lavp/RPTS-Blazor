@@ -1,6 +1,7 @@
 @page "/suppliers"
 @inject ISupplierStore Store
 @inject IDesignStore Designs
+@inject IPartStore PartStore
 @inject Toasts Toasts
 
 <PageTitle>Suppliers · Design Tracker</PageTitle>
@@ -8,7 +9,7 @@
 <div class="page-head">
     <div class="titles">
         <h1>Suppliers and contacts</h1>
-        <p>Shared by every design. BOM lines and conversations point to these companies.</p>
+        <p>Shared by every design. Library parts and conversations point to these companies.</p>
     </div>
     <div class="actions">
         <button class="btn primary" @onclick="AddSupplier"><Icon Name="plus" /> Add supplier</button>
@@ -90,6 +91,7 @@
 @code {
     private List<Supplier>? List;
     private List<Design> AllDesigns = [];
+    private List<Part> AllParts = [];
     private readonly HashSet<int> Changed = [];
     private string Q = "";
 
@@ -101,9 +103,10 @@
     {
         List = (await Store.ListAsync()).Select(Copy.Deep).ToList();
         AllDesigns = await Designs.ListAsync();
+        AllParts = await PartStore.ListAsync();
     }
 
-    private int PartsBy(int id) => AllDesigns.Sum(d => d.Bom.Count(b => b.SupplierId == id));
+    private int PartsBy(int id) => AllParts.Count(p => p.Sources.Any(s => s.SupplierId == id));
     private List<(Design D, Conversation C)> TalksWith(int id) =>
         AllDesigns.SelectMany(d => d.Conversations.Where(c => c.SupplierId == id).Select(c => (d, c))).OrderByDescending(x => x.c.Date).ToList();
 

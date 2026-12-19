@@ -1,0 +1,128 @@
+using System.Text;
+using Designs.Core;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace Designs.Infrastructure;
+
+/// <summary>Settings under "Designs" in appsettings.json.</summary>
+public sealed class DesignsStorageOptions
+{
+    /// <summary>"Sqlite" (a single file, the default) or "SqlServer".</summary>
+    public string Database { get; set; } = "Sqlite";
+    /// <summary>For SqlServer: the connection string. For Sqlite: optional; defaults to designs.db in <see cref="DataFolder"/>.</summary>
+    public string? ConnectionString { get; set; }
+    /// <summary>Folder for the SQLite file and the file-vault bytes. On Azure App Service use /home/data (it survives restarts).</summary>
+    public string DataFolder { get; set; } = "App_Data";
+    /// <summary>Fill an empty database with the demo designs, parts and suppliers.</summary>
+    public bool SeedDemo { get; set; } = true;
+}
+
+public static class DesignsStorage
+{
+    public static IServiceCollection AddDesignsStorage(this IServiceCollection services, DesignsStorageOptions o, string contentRoot)
+    {
+        var folder = Path.IsPathRooted(o.DataFolder) ? o.DataFolder : Path.Combine(contentRoot, o.DataFolder);
+        Directory.CreateDirectory(folder);
+        services.AddSingleton(o);
+
+        if (o.Database.Equals("SqlServer", StringComparison.OrdinalIgnoreCase))
+        {
+            var cs = o.ConnectionString ?? throw new InvalidOperationException("Designs:ConnectionString is required when Designs:Database is SqlServer.");
+            services.AddDbContextFactory<DesignsDbContext>(b => b.UseSqlServer(cs));
+        }
+        else
+        {
+            var cs = o.ConnectionString ?? $"Data Source={Path.Combine(folder, "designs.db")}";
+            services.AddDbContextFactory<DesignsDbContext>(b => b.UseSqlite(cs));
+        }
+
+        services.AddSingleton<IDesignStore, EfDesignStore>();
+        services.AddSingleton<IPartStore, EfPartStore>();
+        services.AddSingleton<ISupplierStore, EfSupplierStore>();
+        services.AddSingleton<IFileStore, EfFileStore>();
+        services.AddSingleton<IReleaseStore, EfReleaseStore>();
+        services.AddSingleton<IBlobStore>(new FolderBlobStore(folder));
+        return services;
+    }
+
+    /// <summary>
+    /// Creates the tables if the database is new, and seeds the demo when it is empty and SeedDemo is on.
+    /// (Uses EnsureCreated: fine for a new app; switch to EF migrations before changing the schema on a live database.)
+    /// </summary>
+    public static async Task InitializeAsync(IServiceProvider sp, CancellationToken ct = default)
+    {
+        var f = sp.GetRequiredService<IDbContextFactory<DesignsDbContext>>();
+        var o = sp.GetRequiredService<DesignsStorageOptions>();
+        await using (var db = await f.CreateDbContextAsync(ct))
+        {
+            await db.Database.EnsureCreatedAsync(ct);
+            if (!o.SeedDemo || await db.Designs.AnyAsync(ct) || await db.Parts.AnyAsync(ct)) return;
+        }
+        await SeedAsync(sp, ct);
+    }
+
+    private static async Task SeedAsync(IServiceProvider sp, CancellationToken ct)
+    {
+        var f = sp.GetRequiredService<IDbContextFactory<DesignsDbContext>>();
+        var blobs = sp.GetRequiredService<IBlobStore>();
+        var files = sp.GetRequiredService<IFileStore>();
+        var releases = sp.GetRequiredService<IReleaseStore>();
+        var demo = DemoData.Build();
+
+        // Keep the demo's own ids so BOM lines, conversations and releases point at the right rows.
+        await using (var db = await f.CreateDbContextAsync(ct))
+        {
+            var sqlServer = db.Database.ProviderName?.Contains("SqlServer") == true;
+            await using var tx = await db.Database.BeginTransactionAsync(ct);
+            async Task WithIds(string table, Func<Task> add)
+            {
+                if (sqlServer) await db.Database.ExecuteSqlRawAsync($"SET IDENTITY_INSERT [{table}] ON", ct);
+                await add();
+                await db.SaveChangesAsync(ct);
+                if (sqlServer) await db.Database.ExecuteSqlRawAsync($"SET IDENTITY_INSERT [{table}] OFF", ct);
+            }
+            await WithIds("Suppliers", () => { db.Suppliers.AddRange(demo.Suppliers); return Task.CompletedTask; });
+            await WithIds("Parts", () => { db.Parts.AddRange(demo.Parts); return Task.CompletedTask; });
+            await WithIds("Designs", () => { db.Designs.AddRange(demo.Designs); return Task.CompletedTask; });
+            await tx.CommitAsync(ct);
+        }
+
+        foreach (var df in demo.Files)
+        {
+            var (key, size) = await blobs.SaveAsync(new MemoryStream(Encoding.UTF8.GetBytes(df.Content)), ct);
+            await files.AddAsync(new DesignFile
+            {
+                DesignId = df.DesignId, Revision = df.Revision, Kind = df.Kind, Name = df.Name, Note = df.Note, Added = df.Added,
+                Versions = [new FileVersion { Number = 1, BlobKey = key, FileName = df.Name, ContentType = ContentTypes.For(df.Name), Size = size, Uploaded = df.Added, UploadedBy = "Brad Rogers", Comment = "Demo file" }],
+            }, ct);
+        }
+
+        var parts = demo.Parts.ToDictionary(p => p.Id);
+        var suppliers = demo.Suppliers.ToDictionary(s => s.Id);
+        foreach (var r in demo.Releases)
+        {
+            var designFiles = await files.ListAsync(r.StateAtRelease.Id, ct);
+            var change = r.StateAtRelease.Changes.FirstOrDefault(c => c.Number == r.ChangeNumber);
+            var rel = Releasing.Make(r.StateAtRelease, parts, suppliers, designFiles, r.By, change, r.Note, r.When);
+            // The demo's older parts were current when these revisions were released; record them as they were then.
+            rel.Snapshot.Bom = rel.Snapshot.Bom.Select(l => l.Lifecycle == Lifecycle.Obsolete ? l with { Lifecycle = Lifecycle.Active } : l).ToList();
+            await releases.AddAsync(rel, ct);
+        }
+    }
+}
+
+public static class ContentTypes
+{
+    public static string For(string name) => Path.GetExtension(name).ToLowerInvariant() switch
+    {
+        ".pdf" => "application/pdf",
+        ".zip" => "application/zip",
+        ".csv" => "text/csv",
+        ".txt" or ".drl" or ".gbr" or ".nc" => "text/plain",
+        ".png" => "image/png",
+        ".jpg" or ".jpeg" => "image/jpeg",
+        ".step" or ".stp" => "model/step",
+        _ => "application/octet-stream",
+    };
+}

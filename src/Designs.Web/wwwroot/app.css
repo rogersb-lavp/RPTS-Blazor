@@ -44,7 +44,7 @@ table.data.edit th { white-space: nowrap; }
 textarea.input.cell { min-height: 34px; field-sizing: content; }
 .slot .input.cell, .panel .form-grid .input.cell { border-color: var(--line); background: var(--paper); }
 .input.cell.right { text-align: right; }
-.input.cell.mono, .mono { font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; font-size: 13px; }
+.input.cell.mono, .mono { white-space: nowrap; font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; font-size: 13px; }
 .cell-check { width: 18px; height: 18px; accent-color: var(--sign); }
 td.center { text-align: center; }
 table.data tfoot td { border-top: 2px solid var(--line-strong); padding: 10px 6px; }
@@ -77,3 +77,43 @@ tr.row-warn td { background: color-mix(in srgb, var(--amber) 9%, transparent); }
 .dials.four { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .supplier-grid { grid-template-columns: 1fr; }
 }
+
+/* BOM: values that come from the parts library are read-only */
+td.ro { color: var(--ink-2); font-size: 13.5px; vertical-align: middle; padding-left: 10px !important; }
+.cell-link { all: unset; cursor: pointer; display: inline-block; font-size: 12px; font-weight: 700; color: var(--rpts-blue); margin: 3px 0 0 8px; }
+.cell-link:hover { text-decoration: underline; }
+[data-theme="dark"] .cell-link { color: var(--rpts-blue-sky); }
+
+/* File vault */
+.upload-row { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; }
+.upload-row .field { margin: 0; }
+.upload-row .grow { flex: 1; min-width: 200px; }
+.file-acts { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; align-items: center; }
+.file-pick { cursor: pointer; }
+.lock { display: inline-flex; align-items: center; gap: 4px; margin-top: 4px; font-size: 12px; font-weight: 700; color: var(--amber-ink); background: color-mix(in srgb, var(--amber) 16%, transparent); padding: 2px 8px; border-radius: 999px; }
+tr.sub-row > td { background: var(--paper-2); padding: 12px 16px !important; }
+
+/* Releases */
+.release-panel.ready { border-color: var(--sign); box-shadow: 0 0 0 1px var(--sign); }
+.rel-summary { display: flex; flex-wrap: wrap; gap: 28px; margin-bottom: 14px; }
+.rel-summary div { display: flex; flex-direction: column; }
+.rel-summary b { font-size: 22px; }
+.rel-summary span { font-size: 12.5px; color: var(--ink-3); font-weight: 600; }
+.panel.frozen { border-style: dashed; }
+tr.sel-row td { background: var(--sign-tint); }
+.compare-pick { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; margin-bottom: 14px; }
+.compare-pick .field { margin: 0; min-width: 260px; }
+.compare-pick .arrow { font-size: 22px; color: var(--ink-3); padding-bottom: 6px; }
+.diff-counts { display: flex; gap: 14px; margin-left: auto; font-size: 13.5px; font-weight: 700; padding-bottom: 8px; }
+.d-add { color: var(--sign); }
+.d-rem { color: var(--red); }
+.d-chg { color: var(--amber-ink); }
+table.diff tr.d-added td { background: color-mix(in srgb, var(--sign) 9%, transparent); }
+table.diff tr.d-removed td { background: color-mix(in srgb, var(--red) 8%, transparent); }
+table.diff tr.d-removed td:not(:first-child) { text-decoration: line-through; text-decoration-color: color-mix(in srgb, var(--red) 60%, transparent); }
+table.diff tr.d-changed td { background: color-mix(in srgb, var(--amber) 10%, transparent); }
+.d-tag { font-size: 11.5px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.04em; }
+tr.d-added .d-tag { color: var(--sign); }
+tr.d-removed .d-tag { color: var(--red); }
+tr.d-changed .d-tag { color: var(--amber-ink); }
+tr.d-same .d-tag { color: var(--ink-3); }

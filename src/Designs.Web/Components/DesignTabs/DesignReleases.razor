@@ -1,0 +1,279 @@
+@inject IReleaseStore Releases
+@inject IDesignStore Designs
+@inject IFileStore Files
+@inject Toasts Toasts
+@inject Who Who
+
+@* Releases: freeze the revision in work, look at any released revision, and compare two BOMs. *@
+
+@if (List is null)
+{
+    <p class="muted">Loading releases…</p>
+    return;
+}
+
+<section class="panel release-panel @(Check.Ok && !Dirty ? "ready" : "")">
+    <div class="panel-head">
+        <h2>Release Rev @Design.Revision</h2>
+        <span class="aside">Freezes the BOM, requirements and file versions for good, then opens Rev @Bom.NextRevision(Design.Revision) for the next changes</span>
+    </div>
+    <div class="panel-body">
+        <div class="rel-summary">
+            <div><b class="num">@Design.Bom.Count</b><span>BOM lines</span></div>
+            <div><b class="num">@Bom.Rows(Design, Parts).Sum(r => r.Extended).ToString("C2", Us)</b><span>per unit</span></div>
+            <div><b class="num">@Design.Requirements.Count</b><span>requirements</span></div>
+            <div><b class="num">@RevFiles.Count</b><span>files in Rev @Design.Revision</span></div>
+            <div><b class="num">@MissingSet.Count</b><span>release-set files missing</span></div>
+        </div>
+        @if (Dirty)
+        {
+            <div class="notice warn">Save your changes first; a release freezes the saved design.</div>
+        }
+        else if (!Check.Ok)
+        {
+            <div class="notice warn">@Check.Why</div>
+        }
+        else
+        {
+            <div class="notice good">@Check.Why Ready to release Rev @Design.Revision.</div>
+            @if (MissingSet.Count > 0)
+            {
+                <div class="notice warn">Rev @Design.Revision has no @string.Join(", ", MissingSet.Select(k => k.Label())) in the vault. You can still release, but the release set will be incomplete.</div>
+            }
+            @if (CheckedOut.Count > 0)
+            {
+                <div class="notice warn">@string.Join(", ", CheckedOut.Select(f => f.Name)) @(CheckedOut.Count == 1 ? "is" : "are") checked out; the release takes the last checked-in version.</div>
+            }
+            <div class="field" style="max-width:640px">
+                <label>Release note</label>
+                <input class="input" @bind="Note" placeholder="e.g. For Build 2" />
+            </div>
+            <button class="btn primary" style="margin-top:12px" @onclick="() => AskRelease = true" disabled="@Busy"><Icon Name="check" /> Release Rev @Design.Revision</button>
+        }
+    </div>
+</section>
+
+<div style="height:16px"></div>
+
+<section class="panel">
+    <div class="panel-head"><h2>Released revisions</h2></div>
+    <div class="panel-body" style="padding-top:8px">
+        @if (List.Count == 0)
+        {
+            <div class="empty"><h3>Nothing released yet</h3><p>The first release needs no change request. After that, each release needs an approved one.</p></div>
+        }
+        else
+        {
+            <div class="table-wrap">
+                <table class="data">
+                    <thead><tr><th style="width:80px">Rev</th><th style="width:150px">Released</th><th style="width:150px">By</th><th style="width:110px">Change</th><th>Note</th><th class="right" style="width:110px">Per unit</th><th style="width:90px" class="right">Lines</th><th style="width:90px" class="right">Files</th><th style="width:120px"></th></tr></thead>
+                    <tbody>
+                        @foreach (var r in List)
+                        {
+                            <tr class="@(Viewing?.Id == r.Id ? "sel-row" : "")">
+                                <td class="code">@r.Revision</td>
+                                <td>@r.Released.ToString("MMM d, yyyy")</td>
+                                <td>@r.ReleasedBy</td>
+                                <td>@(r.ChangeNumber.Length > 0 ? r.ChangeNumber : "First release")</td>
+                                <td>@r.Note</td>
+                                <td class="right num">@r.Snapshot.UnitCost.ToString("C2", Us)</td>
+                                <td class="right num">@r.Snapshot.Bom.Count</td>
+                                <td class="right num">@r.Snapshot.Files.Count</td>
+                                <td class="right"><button class="btn sm" @onclick="() => Viewing = Viewing?.Id == r.Id ? null : r">@(Viewing?.Id == r.Id ? "Close" : "Open")</button></td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+    </div>
+</section>
+
+@if (Viewing is { } v)
+{
+    <div style="height:16px"></div>
+    <section class="panel frozen">
+        <div class="panel-head">
+            <h2><Icon Name="lock" Size="16" /> Rev @v.Revision as released @v.Released.ToString("MMM d, yyyy")</h2>
+            <span class="aside">Read-only. These values never change, even if the parts library does.</span>
+        </div>
+        <div class="panel-body">
+            <h3 class="sub-h" style="margin-top:0">BOM</h3>
+            <div class="table-wrap">
+                <table class="data compact">
+                    <thead><tr><th>Ref</th><th>Part</th><th>MPN</th><th>Maker</th><th>Description</th><th class="right">Qty</th><th class="right">Unit $</th><th>Supplier</th><th>Lifecycle then</th></tr></thead>
+                    <tbody>
+                        @foreach (var b in v.Snapshot.Bom)
+                        {
+                            <tr>
+                                <td>@b.RefDes</td><td class="code">@b.PartNumber</td><td class="mono">@b.Mpn</td><td>@b.Manufacturer</td><td>@b.Description</td>
+                                <td class="right num">@b.Qty</td><td class="right num">@b.UnitCost.ToString("0.00##", Us)</td><td>@b.Supplier</td><td>@b.Lifecycle.Label()</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+            <h3 class="sub-h">Files</h3>
+            @if (v.Snapshot.Files.Count == 0)
+            {
+                <p class="muted">No files were in the vault for Rev @v.Revision.</p>
+            }
+            else
+            {
+                <ul class="mini-list">
+                    @foreach (var f in v.Snapshot.Files)
+                    {
+                        <li><a href="/files/@f.FileId/v/@f.Version" download>@f.Name</a> <span class="muted">@($"{f.Kind.Label()}, version {f.Version}")</span></li>
+                    }
+                </ul>
+            }
+            <h3 class="sub-h">Requirements</h3>
+            <ul class="mini-list">
+                @foreach (var q in v.Snapshot.Requirements)
+                {
+                    <li>@(q.Verified ? "✓" : "○") @($"{q.Category}: {q.Text} ({q.Target})")</li>
+                }
+            </ul>
+        </div>
+    </section>
+}
+
+<div style="height:16px"></div>
+
+<section class="panel">
+    <div class="panel-head"><h2><Icon Name="compare" Size="16" /> Compare BOMs</h2></div>
+    <div class="panel-body">
+        <div class="compare-pick">
+            <div class="field">
+                <label>From</label>
+                <select class="input" @bind="FromKey" @bind:after="Diff">
+                    @foreach (var o in Choices)
+                    {
+                        <option value="@o.Key">@o.Label</option>
+                    }
+                </select>
+            </div>
+            <span class="arrow">→</span>
+            <div class="field">
+                <label>To</label>
+                <select class="input" @bind="ToKey" @bind:after="Diff">
+                    @foreach (var o in Choices)
+                    {
+                        <option value="@o.Key">@o.Label</option>
+                    }
+                </select>
+            </div>
+            <div class="diff-counts">
+                <span class="d-add">@Rows.Count(r => r.Kind == DiffKind.Added) added</span>
+                <span class="d-rem">@Rows.Count(r => r.Kind == DiffKind.Removed) removed</span>
+                <span class="d-chg">@Rows.Count(r => r.Kind == DiffKind.Changed) changed</span>
+                <span class="muted">@Rows.Count(r => r.Kind == DiffKind.Same) the same</span>
+            </div>
+        </div>
+        @if (FromKey == ToKey)
+        {
+            <p class="muted">Pick two different revisions.</p>
+        }
+        else
+        {
+            <div class="table-wrap">
+                <table class="data compact diff">
+                    <thead><tr><th style="width:100px"></th><th style="width:120px">Ref</th><th style="width:90px">Part</th><th style="width:160px">MPN</th><th>Description</th><th class="right" style="width:70px">Qty</th><th>What changed</th></tr></thead>
+                    <tbody>
+                        @foreach (var r in Rows.Where(r => ShowSame || r.Kind != DiffKind.Same))
+                        {
+                            <tr class="d-@r.Kind.ToString().ToLowerInvariant()">
+                                <td><span class="d-tag">@r.Kind</span></td>
+                                <td>@r.Line.RefDes</td>
+                                <td class="code">@r.Line.PartNumber</td>
+                                <td class="mono">@r.Line.Mpn</td>
+                                <td>@r.Line.Description</td>
+                                <td class="right num">@r.Line.Qty</td>
+                                <td style="font-size:13px">@string.Join("; ", r.Changes)</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+            <label class="check" style="margin-top:10px"><input type="checkbox" @bind="ShowSame" /> Show lines that did not change</label>
+        }
+    </div>
+</section>
+
+<ConfirmDialog @bind-Open="AskRelease" Title="@($"Release Rev {Design.Revision}?")" ConfirmText="@($"Release Rev {Design.Revision}")" OnConfirm="DoRelease">
+    <p>Rev @Design.Revision's BOM, requirements and the latest version of each Rev @Design.Revision file will be frozen. Released revisions can't be edited.</p>
+    <p>The design then moves to Rev @Bom.NextRevision(Design.Revision) for the next round of changes.</p>
+</ConfirmDialog>
+
+@code {
+    [Parameter, EditorRequired] public Design Design { get; set; } = default!;
+    [Parameter, EditorRequired] public IReadOnlyDictionary<int, Part> Parts { get; set; } = default!;
+    [Parameter, EditorRequired] public IReadOnlyDictionary<int, Supplier> Suppliers { get; set; } = default!;
+    [Parameter] public bool Dirty { get; set; }
+    [Parameter] public EventCallback OnReleased { get; set; }
+
+    private static readonly System.Globalization.CultureInfo Us = System.Globalization.CultureInfo.GetCultureInfo("en-US");
+    private List<Release>? List;
+    private List<DesignFile> AllFiles = [];
+    private List<DesignFile> RevFiles = [];
+    private List<DesignFile> CheckedOut = [];
+    private List<FileKind> MissingSet = [];
+    private (bool Ok, string Why, ChangeRequest? Change) Check;
+    private Release? Viewing;
+    private string Note = "";
+    private bool Busy, AskRelease, ShowSame;
+
+    private sealed record Choice(string Key, string Label, IReadOnlyList<SnapBomLine> Bom);
+    private List<Choice> Choices = [];
+    private string FromKey = "", ToKey = "";
+    private List<BomDiffRow> Rows = [];
+
+    protected override async Task OnParametersSetAsync()
+    {
+        List = await Releases.ListAsync(Design.Id);
+        AllFiles = await Files.ListAsync(Design.Id);
+        RevFiles = AllFiles.Where(f => f.Revision.Equals(Design.Revision, StringComparison.OrdinalIgnoreCase)).ToList();
+        CheckedOut = RevFiles.Where(f => f.CheckedOutBy is not null).ToList();
+        MissingSet = Labels.ReleaseSet.Where(k => RevFiles.All(f => f.Kind != k)).ToList();
+        Check = Releasing.CanRelease(Design, List);
+
+        Choices = [new("work", $"Rev {Design.Revision} (in work)", Bom.Snapshot(Design, Parts, Suppliers))];
+        Choices.AddRange(List.OrderByDescending(r => r.Released).Select(r => new Choice($"r{r.Id}", $"Rev {r.Revision} (released {r.Released:MMM d, yyyy})", r.Snapshot.Bom)));
+        if (Choices.All(c => c.Key != ToKey)) ToKey = "work";
+        if (Choices.All(c => c.Key != FromKey) || FromKey == ToKey) FromKey = Choices.Count > 1 ? Choices[1].Key : "work";
+        Diff();
+    }
+
+    private void Diff()
+    {
+        var a = Choices.FirstOrDefault(c => c.Key == FromKey);
+        var b = Choices.FirstOrDefault(c => c.Key == ToKey);
+        Rows = a is null || b is null ? [] : BomDiff.Compare(a.Bom, b.Bom);
+    }
+
+    private async Task DoRelease()
+    {
+        AskRelease = false;
+        Busy = true;
+        try
+        {
+            // Release what is saved, not what is on screen.
+            var saved = await Designs.GetAsync(Design.Id);
+            if (saved is null) return;
+            var releases = await Releases.ListAsync(saved.Id);
+            var check = Releasing.CanRelease(saved, releases);
+            if (!check.Ok) { Toasts.Show(check.Why, error: true); return; }
+            var files = await Files.ListAsync(saved.Id);
+            var who = await Who.NameAsync();
+            var change = saved.Changes.FirstOrDefault(c => c.Id == check.Change?.Id);
+            var rev = saved.Revision;
+            await Releases.AddAsync(Releasing.Make(saved, Parts, Suppliers, files, who, change, Note.Trim()));
+            Releasing.Advance(saved, change);
+            await Designs.UpdateAsync(saved);
+            Note = "";
+            Toasts.Show($"Released Rev {rev}. Now working on Rev {saved.Revision}.");
+            await OnReleased.InvokeAsync();
+        }
+        finally { Busy = false; }
+    }
+}

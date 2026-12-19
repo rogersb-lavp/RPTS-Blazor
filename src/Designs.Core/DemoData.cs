@@ -1,8 +1,17 @@
 namespace Designs.Core;
 
+/// <summary>What the demo seeds into an empty database.</summary>
+public sealed record DemoSet(List<Supplier> Suppliers, List<Part> Parts, List<Design> Designs, List<DemoFile> Files, List<DemoRelease> Releases);
+
+/// <summary>A demo vault file and the text that stands in for its contents.</summary>
+public sealed record DemoFile(int DesignId, string Revision, FileKind Kind, string Name, string Note, DateTime Added, string Content);
+
+/// <summary>A revision released in the demo's past, with the design as it stood then.</summary>
+public sealed record DemoRelease(Design StateAtRelease, DateTime When, string By, string ChangeNumber, string Note);
+
 /// <summary>
-/// Invented designs and suppliers so the app can be shown without a database.
-/// Part numbers, makers and prices here are made up. Dates are set relative to today so the dashboard always has something to show.
+/// Invented designs, parts and suppliers, seeded into an empty database so the app can be shown straight away.
+/// Part numbers, makers and prices are made up. Dates are relative to today so the dashboard always has something to show.
 /// </summary>
 public static class DemoData
 {
@@ -39,9 +48,42 @@ public static class DemoData
         },
     ];
 
-    public static List<Design> Designs()
+    /// <summary>Library parts: (number, description, category, lifecycle, cost, lead weeks, maker, MPN, supplier id, alternates).</summary>
+    private static List<Part> Parts() =>
+    [
+        P(1, "2 MP automotive image sensor, HDR", "Sensor", Lifecycle.Active, 14.80m, 16, ("Northfield Imaging (demo)", "NI-IS2M-AUTO", 3)),
+        P(2, "Video serializer with power over coax", "IC", Lifecycle.Active, 9.25m, 10, ("Coaxial Link Co. (demo)", "CL-SER-913", 5)),
+        P(3, "Buck regulator, 3.3 V 1 A", "Power", Lifecycle.Active, 1.45m, 4, ("Generic (demo)", "PM-BUCK-3V3", 1)),
+        P(4, "LDO regulator, 1.8 V core", "Power", Lifecycle.NotForNewDesigns, 0.62m, 6, ("Generic (demo)", "PM-LDO-1V8-OLD", 1)),
+        P(5, "27 MHz crystal, automotive grade", "Timing", Lifecycle.Active, 0.48m, 8, ("Generic (demo)", "XT-27M-AUTO", 2)),
+        P(6, "Coax connector, right angle", "Connector", Lifecycle.Active, 3.20m, 14, ("Coaxial Link Co. (demo)", "FAKRA-PCB-Z", 5)),
+        P(7, "Power-over-coax inductor, 10 µH", "Passive", Lifecycle.Active, 0.85m, 5, ("Generic (demo)", "IND-POC-10U", 2), ("Generic (demo)", "IND-POC-10U-B", 1)),
+        P(8, "Ceramic capacitors, assorted 0402", "Passive", Lifecycle.Active, 0.02m, 2, ("Generic (demo)", "CAP-0402-MIX", 2), ("Generic (demo)", "CAP-0402-MIX-K", 1)),
+        P(9, "ESD protection, coax line", "Protection", Lifecycle.Active, 0.38m, 3, ("Generic (demo)", "TVS-ESD-CX", 1)),
+        P(10, "Wide-angle lens, 190° field of view", "Optics", Lifecycle.Active, 11.50m, 12, ("Northfield Imaging (demo)", "NI-LENS-190", 3)),
+        P(11, "Camera board, 4-layer 25 × 25 mm, Rev A", "PCB", Lifecycle.Obsolete, 6.10m, 2, ("Bluegrass PCB (demo)", "D-001-RevA", 4)),
+        P(12, "Camera board, 4-layer 25 × 25 mm, Rev B", "PCB", Lifecycle.Active, 6.40m, 2, ("Bluegrass PCB (demo)", "D-001-RevB", 4)),
+        P(13, "Power-over-coax inductor, 4.7 µH", "Passive", Lifecycle.Obsolete, 0.70m, 5, ("Generic (demo)", "IND-POC-4U7", 2)),
+        P(14, "24-bit 4-channel bridge ADC", "IC", Lifecycle.Active, 7.90m, 9, ("Generic (demo)", "ADC-24-4CH", 1)),
+        P(15, "Low-power microcontroller", "IC", Lifecycle.Active, 2.60m, 6, ("Generic (demo)", "MCU-LP-M0", 2)),
+        P(16, "LTE-M cellular module", "RF", Lifecycle.Active, 18.00m, 20, ("Generic (demo)", "CELL-LTE-M", 1)),
+        P(17, "Digital temperature sensor", "Sensor", Lifecycle.Active, 1.10m, 4, ("Generic (demo)", "TEMP-DIG-3", 2)),
+        P(18, "Probe strip board, 2-layer, Rev C", "PCB", Lifecycle.Active, 2.30m, 2, ("Bluegrass PCB (demo)", "D-003-RevC", 4)),
+    ];
+
+    private static Part P(int id, string desc, string cat, Lifecycle life, decimal cost, int lead, params (string Maker, string Mpn, int Supplier)[] sources) => new()
+    {
+        Id = id, Number = $"P-{id:0000}", Description = desc, Category = cat, Lifecycle = life, UnitCost = cost, LeadTimeWeeks = lead,
+        Sources = sources.Select((s, i) => new ManufacturerPart { Manufacturer = s.Maker, Mpn = s.Mpn, SupplierId = s.Supplier, Approved = true, Preferred = i == 0 }).ToList(),
+    };
+
+    private static BomLine L(string refDes, int partId, int qty = 1) => new() { RefDes = refDes, PartId = partId, Qty = qty };
+
+    public static DemoSet Build()
     {
         var t = DateTime.Today;
+
+        // ---- D-001 camera: Rev A released 4 months ago; Rev B in work, its change request approved and ready to release.
         var camera = new Design
         {
             Id = 1, Number = "D-001", Name = "Automotive rear-view camera module",
@@ -58,7 +100,7 @@ public static class DemoData
             Requirements =
             [
                 new() { Category = "Power", Text = "Runs from vehicle supply over the coax", Target = "9–16 V", Verified = true, VerifiedBy = "Rev A bench test" },
-                new() { Category = "Environment", Text = "Operating temperature", Target = "−40 to 85 °C", Verified = false, VerifiedBy = "" },
+                new() { Category = "Environment", Text = "Operating temperature", Target = "−40 to 85 °C", Verified = false },
                 new() { Category = "Video", Text = "Resolution and frame rate", Target = "1920 × 1080 at 30 fps", Verified = true, VerifiedBy = "Rev A bench test" },
                 new() { Category = "Video", Text = "Cable length to display", Target = "Up to 15 m coax", Verified = false },
                 new() { Category = "Environment", Text = "Dust and water sealing", Target = "IP67", Verified = false },
@@ -66,17 +108,8 @@ public static class DemoData
             ],
             Bom =
             [
-                new() { RefDes = "U1", Mpn = "NI-IS2M-AUTO", Manufacturer = "Northfield Imaging (demo)", Description = "2 MP automotive image sensor, HDR", Qty = 1, UnitCost = 14.80m, SupplierId = 3, LeadTimeWeeks = 16, Lifecycle = Lifecycle.Active },
-                new() { RefDes = "U2", Mpn = "CL-SER-913", Manufacturer = "Coaxial Link Co. (demo)", Description = "Video serializer with power over coax", Qty = 1, UnitCost = 9.25m, SupplierId = 5, LeadTimeWeeks = 10, Lifecycle = Lifecycle.Active },
-                new() { RefDes = "U3", Mpn = "PM-BUCK-3V3", Manufacturer = "Generic (demo)", Description = "Buck regulator, 3.3 V 1 A", Qty = 1, UnitCost = 1.45m, SupplierId = 1, LeadTimeWeeks = 4, Lifecycle = Lifecycle.Active },
-                new() { RefDes = "U4", Mpn = "PM-LDO-1V8-OLD", Manufacturer = "Generic (demo)", Description = "LDO, 1.8 V core", Qty = 1, UnitCost = 0.62m, SupplierId = 1, LeadTimeWeeks = 6, Lifecycle = Lifecycle.NotForNewDesigns, Alternates = "PM-LDO-1V8-B" },
-                new() { RefDes = "Y1", Mpn = "XT-27M-AUTO", Manufacturer = "Generic (demo)", Description = "27 MHz crystal, automotive grade", Qty = 1, UnitCost = 0.48m, SupplierId = 2, LeadTimeWeeks = 8 },
-                new() { RefDes = "J1", Mpn = "FAKRA-PCB-Z", Manufacturer = "Coaxial Link Co. (demo)", Description = "Coax connector, right angle", Qty = 1, UnitCost = 3.20m, SupplierId = 5, LeadTimeWeeks = 14 },
-                new() { RefDes = "L1, L2", Mpn = "IND-POC-10U", Manufacturer = "Generic (demo)", Description = "Power-over-coax inductor, 10 µH", Qty = 2, UnitCost = 0.85m, SupplierId = 2, LeadTimeWeeks = 5 },
-                new() { RefDes = "C1–C24", Mpn = "CAP-0402-MIX", Manufacturer = "Generic (demo)", Description = "Ceramic capacitors, assorted", Qty = 24, UnitCost = 0.02m, SupplierId = 2, LeadTimeWeeks = 2 },
-                new() { RefDes = "D1", Mpn = "TVS-ESD-CX", Manufacturer = "Generic (demo)", Description = "ESD protection on the coax line", Qty = 1, UnitCost = 0.38m, SupplierId = 1, LeadTimeWeeks = 3 },
-                new() { RefDes = "LENS1", Mpn = "NI-LENS-190", Manufacturer = "Northfield Imaging (demo)", Description = "Wide-angle lens, 190° field of view", Qty = 1, UnitCost = 11.50m, SupplierId = 3, LeadTimeWeeks = 12 },
-                new() { RefDes = "PCB", Mpn = "D-001-RevB", Manufacturer = "Bluegrass PCB (demo)", Description = "4-layer board, 25 × 25 mm", Qty = 1, UnitCost = 6.40m, SupplierId = 4, LeadTimeWeeks = 2 },
+                L("U1", 1), L("U2", 2), L("U3", 3), L("U4", 4), L("Y1", 5), L("J1", 6), L("L1, L2", 7, 2),
+                L("C1–C24", 8, 24), L("D1", 9), L("LENS1", 10), L("PCB", 12),
             ],
             Conversations =
             [
@@ -84,18 +117,6 @@ public static class DemoData
                 new() { Date = t.AddDays(-12), SupplierId = 4, With = "Marcus Lee", Channel = Channel.Email, Summary = "Quote for 10 Rev B boards with assembly; asked for 5-day turn.", FollowUp = t.AddDays(4) },
                 new() { Date = t.AddDays(-6), SupplierId = 5, With = "Elena Ortiz", Channel = Channel.Meeting, Summary = "Reviewed Rev A link drop; recommended thermal pad change and a 2nd ground via row.", Done = true },
                 new() { Date = t.AddDays(-2), SupplierId = 1, With = "Sales desk", Channel = Channel.Email, Summary = "Asked for a replacement for the 1.8 V LDO marked not for new designs.", FollowUp = t.AddDays(6) },
-            ],
-            Files =
-            [
-                new() { Revision = "A", Kind = FileKind.Schematic, Name = "D-001_RevA_schematic.pdf", Added = t.AddMonths(-4) },
-                new() { Revision = "A", Kind = FileKind.Gerber, Name = "D-001_RevA_gerbers.zip", Added = t.AddMonths(-4) },
-                new() { Revision = "A", Kind = FileKind.Drill, Name = "D-001_RevA_drill.drl", Added = t.AddMonths(-4) },
-                new() { Revision = "A", Kind = FileKind.BomExport, Name = "D-001_RevA_bom.csv", Added = t.AddMonths(-4) },
-                new() { Revision = "A", Kind = FileKind.PickAndPlace, Name = "D-001_RevA_pnp.csv", Added = t.AddMonths(-4) },
-                new() { Revision = "B", Kind = FileKind.Schematic, Name = "D-001_RevB_schematic.pdf", Added = t.AddDays(-10), Note = "Thermal pad and LDO change" },
-                new() { Revision = "B", Kind = FileKind.Gerber, Name = "D-001_RevB_gerbers.zip", Added = t.AddDays(-8) },
-                new() { Revision = "B", Kind = FileKind.Cad3D, Name = "D-001_RevB_board.step", Added = t.AddDays(-8) },
-                new() { Revision = "B", Kind = FileKind.Datasheet, Name = "NI-IS2M-AUTO_datasheet.pdf", Added = t.AddMonths(-6) },
             ],
             Tasks =
             [
@@ -113,10 +134,21 @@ public static class DemoData
             ],
             Changes =
             [
-                new() { Number = "CR-1", Date = t.AddDays(-40), FromRev = "A", ToRev = "B", Reason = "Serializer overheating: larger thermal pad, more copper, extra ground vias.", Status = "Done" },
-                new() { Number = "CR-2", Date = t.AddDays(-2), FromRev = "B", ToRev = "C", Reason = "Replace the 1.8 V LDO that is not for new designs.", Status = "Open" },
+                new() { Number = "CR-1", Date = t.AddDays(-40), FromRev = "A", ToRev = "B", Reason = "Serializer overheating: larger thermal pad, more copper, extra ground vias. Add ESD diode on the coax line; 10 µH coax inductors.", Status = ChangeStatus.Approved },
+                new() { Number = "CR-2", Date = t.AddDays(-2), FromRev = "B", ToRev = "C", Reason = "Replace the 1.8 V LDO that is not for new designs.", Status = ChangeStatus.Draft },
             ],
         };
+
+        // The camera as it stood when Rev A was released: older inductor, no ESD diode, Rev A board, fewer verified requirements.
+        var cameraRevA = Clone(camera);
+        cameraRevA.Revision = "A";
+        cameraRevA.Stage = Stage.Prototype;
+        cameraRevA.Bom =
+        [
+            L("U1", 1), L("U2", 2), L("U3", 3), L("U4", 4), L("Y1", 5), L("J1", 6), L("L1, L2", 13, 2),
+            L("C1–C22", 8, 22), L("LENS1", 10), L("PCB", 11),
+        ];
+        foreach (var r in cameraRevA.Requirements) { r.Verified = false; r.VerifiedBy = ""; }
 
         var logger = new Design
         {
@@ -130,12 +162,7 @@ public static class DemoData
                 new() { Category = "Power", Text = "Battery life", Target = "12 months" },
                 new() { Category = "Inputs", Text = "Strain channels", Target = "4 full-bridge" },
             ],
-            Bom =
-            [
-                new() { RefDes = "U1", Mpn = "ADC-24-4CH", Manufacturer = "Generic (demo)", Description = "24-bit 4-channel bridge ADC", Qty = 1, UnitCost = 7.90m, SupplierId = 1, LeadTimeWeeks = 9 },
-                new() { RefDes = "U2", Mpn = "MCU-LP-M0", Manufacturer = "Generic (demo)", Description = "Low-power microcontroller", Qty = 1, UnitCost = 2.60m, SupplierId = 2, LeadTimeWeeks = 6 },
-                new() { RefDes = "M1", Mpn = "CELL-LTE-M", Manufacturer = "Generic (demo)", Description = "LTE-M cellular module", Qty = 1, UnitCost = 18.00m, SupplierId = 1, LeadTimeWeeks = 20 },
-            ],
+            Bom = [L("U1", 14), L("U2", 15), L("M1", 16), L("C1–C12", 8, 12)],
             Tasks =
             [
                 new() { Name = "Schematic", Owner = "Brad", Start = t.AddDays(-20), Due = t.AddDays(25), Pct = 40 },
@@ -143,30 +170,59 @@ public static class DemoData
             ],
         };
 
-        var sensor = new Design
+        // ---- D-003 probe: Rev C released and in production; Rev D opened for in-work changes.
+        var probe = new Design
         {
             Id = 3, Number = "D-003", Name = "Pavement temperature probe",
             Summary = "Small probe for pavement temperature at three depths, for a research test section.",
-            Revision = "C", Stage = Stage.Production, Owner = "Brad Rogers",
+            Revision = "D", Stage = Stage.Production, Owner = "Brad Rogers",
             StartDate = t.AddMonths(-14), TargetDate = t.AddMonths(-2), Budget = 4000, Spent = 3720, BuildQty = 20,
-            Bom =
-            [
-                new() { RefDes = "U1", Mpn = "TEMP-DIG-3", Manufacturer = "Generic (demo)", Description = "Digital temperature sensor", Qty = 3, UnitCost = 1.10m, SupplierId = 2, LeadTimeWeeks = 4 },
-                new() { RefDes = "PCB", Mpn = "D-003-RevC", Manufacturer = "Bluegrass PCB (demo)", Description = "2-layer strip board", Qty = 1, UnitCost = 2.30m, SupplierId = 4, LeadTimeWeeks = 2 },
-            ],
+            Bom = [L("U1–U3", 17, 3), L("PCB", 18)],
             Builds = [new() { Number = "Build 3", Date = t.AddMonths(-2), Revision = "C", Qty = 20, Result = "20 of 20 passed", Issues = "" }],
+            Changes = [new() { Number = "CR-4", Date = t.AddMonths(-3), FromRev = "B", ToRev = "C", Reason = "Third sensor depth; longer strip board.", Status = ChangeStatus.Approved }],
         };
+        var probeRevC = Clone(probe);
+        probeRevC.Revision = "C";
 
-        var dashcam = new Design
+        var display = new Design
         {
             Id = 4, Number = "D-004", Name = "Work-zone speed display",
             Summary = "Solar speed sign for work zones; idea stage while the camera module is finished.",
-            Stage = Stage.OnHold, Owner = "Brad Rogers", Budget = 0,
+            Stage = Stage.OnHold, Owner = "Brad Rogers",
             Notes = [new() { Date = t.AddMonths(-1), Title = "Idea", Tags = "idea", Body = "Reuse the camera's power stage; radar module instead of image sensor." }],
         };
 
-        var all = new List<Design> { camera, logger, sensor, dashcam };
-        foreach (var d in all) Ids.FillAll(d);
-        return all;
+        var designs = new List<Design> { camera, logger, probe, display };
+        foreach (var d in designs) Ids.FillAll(d);
+        foreach (var d in new[] { cameraRevA, probeRevC }) Ids.FillAll(d);
+
+        static string Text(string name, string what) => $"Demo placeholder for {name}.\n{what}\nReplace it by checking out the file and checking in the real one.\n";
+        var files = new List<DemoFile>
+        {
+            new(1, "A", FileKind.Schematic, "D-001_RevA_schematic.pdf", "", t.AddMonths(-4), Text("D-001_RevA_schematic.pdf", "Schematic, Rev A.")),
+            new(1, "A", FileKind.Gerber, "D-001_RevA_gerbers.zip", "", t.AddMonths(-4), Text("D-001_RevA_gerbers.zip", "Gerber set, Rev A.")),
+            new(1, "A", FileKind.Drill, "D-001_RevA_drill.drl", "", t.AddMonths(-4), Text("D-001_RevA_drill.drl", "Drill file, Rev A.")),
+            new(1, "A", FileKind.BomExport, "D-001_RevA_bom.csv", "", t.AddMonths(-4), "Ref,MPN,Qty\nU1,NI-IS2M-AUTO,1\nU2,CL-SER-913,1\n"),
+            new(1, "A", FileKind.PickAndPlace, "D-001_RevA_pnp.csv", "", t.AddMonths(-4), "Ref,X,Y,Rot,Side\nU1,12.5,12.5,0,Top\n"),
+            new(1, "B", FileKind.Schematic, "D-001_RevB_schematic.pdf", "Thermal pad and ESD changes", t.AddDays(-10), Text("D-001_RevB_schematic.pdf", "Schematic, Rev B.")),
+            new(1, "B", FileKind.Gerber, "D-001_RevB_gerbers.zip", "", t.AddDays(-8), Text("D-001_RevB_gerbers.zip", "Gerber set, Rev B.")),
+            new(1, "B", FileKind.Drill, "D-001_RevB_drill.drl", "", t.AddDays(-8), Text("D-001_RevB_drill.drl", "Drill file, Rev B.")),
+            new(1, "B", FileKind.BomExport, "D-001_RevB_bom.csv", "", t.AddDays(-8), "Ref,MPN,Qty\nU1,NI-IS2M-AUTO,1\nD1,TVS-ESD-CX,1\n"),
+            new(1, "B", FileKind.PickAndPlace, "D-001_RevB_pnp.csv", "", t.AddDays(-8), "Ref,X,Y,Rot,Side\nU1,12.5,12.5,0,Top\nD1,3.0,20.5,90,Top\n"),
+            new(1, "B", FileKind.Cad3D, "D-001_RevB_board.step", "", t.AddDays(-8), Text("D-001_RevB_board.step", "3D board model, Rev B.")),
+            new(1, "B", FileKind.Datasheet, "NI-IS2M-AUTO_datasheet.pdf", "", t.AddMonths(-6), Text("NI-IS2M-AUTO_datasheet.pdf", "Sensor datasheet.")),
+            new(3, "C", FileKind.Schematic, "D-003_RevC_schematic.pdf", "", t.AddMonths(-3), Text("D-003_RevC_schematic.pdf", "Schematic, Rev C.")),
+            new(3, "C", FileKind.Gerber, "D-003_RevC_gerbers.zip", "", t.AddMonths(-3), Text("D-003_RevC_gerbers.zip", "Gerber set, Rev C.")),
+        };
+
+        var releases = new List<DemoRelease>
+        {
+            new(cameraRevA, t.AddMonths(-4), "Brad Rogers", "", "First release for Build 1."),
+            new(probeRevC, t.AddMonths(-3), "Brad Rogers", "CR-4", "Production release."),
+        };
+
+        return new DemoSet(Suppliers(), Parts(), designs, files, releases);
     }
+
+    private static Design Clone(Design d) => System.Text.Json.JsonSerializer.Deserialize<Design>(System.Text.Json.JsonSerializer.Serialize(d))!;
 }
