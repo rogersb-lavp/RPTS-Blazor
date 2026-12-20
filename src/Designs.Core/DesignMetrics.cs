@@ -69,7 +69,7 @@ public sealed record DesignMetrics
             LongLead = longLead,
             Obsolete = obsolete,
             ReqTotal = d.Requirements.Count,
-            ReqVerified = d.Requirements.Count(r => r.Verified),
+            ReqVerified = d.Requirements.Count(r => Reqs.Status(d, r).Verified),
             TasksLate = tasksLate,
             WorkPct = work.Count == 0 ? 0 : work.Average(t => t.Pct),
             TimePct = timePct,

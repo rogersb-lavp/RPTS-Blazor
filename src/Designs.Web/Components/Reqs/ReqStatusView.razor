@@ -1,0 +1,85 @@
+@* The V. Status view: how much is verified, and what still needs work. *@
+@{
+    var st = Rows.Select(r => (R: r, S: Reqs.Status(Design, r))).ToList();
+    var ok = st.Count(x => x.S.Verified);
+    var bad = st.Count(x => !x.S.Verified && x.S.Failed > 0);
+    var noMethod = st.Count(x => x.R.MethodIds.Count == 0);
+    var noActivity = st.Count(x => x.S.Linked == 0 && !x.S.Verified);
+    var notYet = st.Count - ok - bad;
+    var topFolder = Design.ReqNodes.Where(n => n.IsFolder && n.ParentId is null).OrderBy(n => n.Sort).FirstOrDefault();
+    var topDocs = topFolder is null ? [] : Reqs.DocsUnder(Design, topFolder.Id).Select(d => d.Id).ToHashSet();
+    var orphans = st.Where(x => x.R.ParentIds.Count == 0 && x.R.DocId is { } doc && !topDocs.Contains(doc) && !IsStandard(doc)).ToList();
+}
+@if (st.Count == 0)
+{
+    <div class="empty"><h3>No requirements here yet</h3></div>
+    return;
+}
+
+<div class="stats">
+    <div class="stat"><div class="v num">@ok of @st.Count</div><div class="l">Verified</div><div class="sub">@Pct(ok, st.Count)</div></div>
+    <div class="stat"><div class="v num bad-text">@bad</div><div class="l">Failed</div><div class="sub">An activity failed; fix and re-test</div></div>
+    <div class="stat"><div class="v num">@notYet</div><div class="l">Not verified yet</div><div class="sub">@noActivity with no activity planned</div></div>
+    <div class="stat"><div class="v num">@noMethod</div><div class="l">No V&amp;V method</div><div class="sub">Say how each will be shown to be met</div></div>
+</div>
+
+<div class="rq-bar" role="img" aria-label="@ok verified, @bad failed, @notYet not verified">
+    <span class="ok" style="width:@W(ok, st.Count)"></span><span class="bad" style="width:@W(bad, st.Count)"></span><span class="no" style="width:@W(notYet, st.Count)"></span>
+</div>
+<div class="rq-legend"><span><i class="ok"></i> Verified</span><span><i class="bad"></i> Failed</span><span><i class="no"></i> Not verified</span></div>
+
+<div style="height:16px"></div>
+
+<section class="panel">
+    <div class="panel-head"><h2>Needs work</h2><span class="aside">Failed first, then not verified, missing a method, or not traced to anything above</span></div>
+    <div class="panel-body" style="padding-top:8px">
+        @{
+            var gaps = st.Select(x => (x.R, x.S, Why: new List<string>
+            {
+                x.S.Failed > 0 ? $"{x.S.Failed} activity failed" : "",
+                !x.S.Verified && x.S.Failed == 0 ? (x.S.Linked == 0 ? "No V&V activity covers it" : $"{x.S.Linked - x.S.Passed} activity not run") : "",
+                x.R.MethodIds.Count == 0 ? "No V&V method" : "",
+                orphans.Any(o => o.R.Id == x.R.Id) ? "Not traced to a higher requirement" : "",
+            }.Where(w => w.Length > 0).ToList())).Where(g => g.Why.Count > 0)
+            .OrderByDescending(g => g.S.Failed > 0).ThenBy(g => g.R.Identifier).ToList();
+        }
+        @if (gaps.Count == 0)
+        {
+            <div class="meter good"><Icon Name="check" Size="16" /> Every requirement here is verified and traced.</div>
+        }
+        else
+        {
+            <table class="data compact">
+                <thead><tr><th style="width:110px">Identifier</th><th>Text</th><th style="width:160px">Status</th><th style="width:300px">What's missing</th></tr></thead>
+                <tbody>
+                    @foreach (var g in gaps)
+                    {
+                        <tr>
+                            <td><button class="rq-id" @onclick="() => OnOpen.InvokeAsync(g.R)">@g.R.Identifier</button></td>
+                            <td><ReqText Text="@g.R.Text" /></td>
+                            <td><VStatus S="g.S" /></td>
+                            <td style="font-size:13px">@string.Join("; ", g.Why)</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        }
+    </div>
+</section>
+
+@code {
+    [Parameter, EditorRequired] public Design Design { get; set; } = default!;
+    [Parameter, EditorRequired] public List<Requirement> Rows { get; set; } = [];
+    [Parameter] public EventCallback<Requirement> OnOpen { get; set; }
+
+    private static string Pct(int a, int b) => b == 0 ? "—" : $"{100.0 * a / b:0}%";
+    private static string W(int a, int b) => b == 0 ? "0%" : (100.0 * a / b).ToString("0.##", System.Globalization.CultureInfo.InvariantCulture) + "%";
+
+    /// <summary>Company-standard documents (in a folder whose name starts with "9") stand on their own.</summary>
+    private bool IsStandard(int docId)
+    {
+        var doc = Design.ReqNodes.FirstOrDefault(n => n.Id == docId);
+        var folder = Design.ReqNodes.FirstOrDefault(n => n.Id == doc?.ParentId);
+        return folder?.Name.TrimStart().StartsWith('9') == true || folder?.Name.Contains("Standard", StringComparison.OrdinalIgnoreCase) == true;
+    }
+}

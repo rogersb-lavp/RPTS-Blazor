@@ -1,0 +1,79 @@
+@* V&V activities: the reviews, tests and analyses that verify requirements. *@
+<div class="tab-actions">
+    <span class="muted">@Design.VvActivities.Count activities, covering @Design.VvActivities.SelectMany(a => a.Checks).Select(c => c.RequirementId).Distinct().Count() requirements</span>
+    <select class="input" style="width:auto" @bind="MethodFilter" aria-label="Method">
+        <option value="0">All methods</option>
+        @foreach (var m in Design.VvMethods)
+        {
+            <option value="@m.Id">@m.Name</option>
+        }
+    </select>
+    <button class="btn primary sm" @onclick="Create"><Icon Name="plus" /> Create activity</button>
+</div>
+
+@if (!Shown.Any())
+{
+    <div class="empty"><h3>No activities yet</h3><p>Plan a design review, a bench test or a simulation, and tick the requirements it will verify.</p></div>
+}
+else
+{
+    <div class="table-wrap">
+        <table class="data rq-table">
+            <thead><tr><th style="width:200px">Name</th><th>Description</th><th style="width:220px">Expected results</th><th style="width:140px">V&amp;V methods</th><th style="width:190px">Requirements</th><th style="width:110px">Tags</th><th style="width:130px">Owner</th></tr></thead>
+            <tbody>
+                @foreach (var a in Shown)
+                {
+                    <tr>
+                        <td><button class="rq-id" style="text-align:left" @onclick="() => OnOpen.InvokeAsync(a)">@a.Name</button></td>
+                        <td style="font-size:13.5px">@a.Description</td>
+                        <td style="font-size:13.5px">@a.ExpectedResults</td>
+                        <td>
+                            @foreach (var m in Design.VvMethods.Where(m => a.MethodIds.Contains(m.Id)))
+                            {
+                                <div class="rq-link">@m.Name</div>
+                            }
+                        </td>
+                        <td>
+                            @foreach (var c in a.Checks)
+                            {
+                                var r = Design.Requirements.FirstOrDefault(x => x.Id == c.RequirementId);
+                                if (r is null) continue;
+                                <div class="rq-act"><ResultDot R="c.Result" /> <button class="rq-link" @onclick="() => OnOpenReq.InvokeAsync(r)">@r.Identifier</button></div>
+                            }
+                        </td>
+                        <td>
+                            @foreach (var t in a.Tags.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+                            {
+                                <span class="tag @(t.Equals("for review", StringComparison.OrdinalIgnoreCase) ? "good" : "light")">@t</span>
+                            }
+                        </td>
+                        <td>@a.Owner</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+}
+
+@code {
+    [Parameter, EditorRequired] public Design Design { get; set; } = default!;
+    [Parameter] public EventCallback<VvActivity> OnOpen { get; set; }
+    [Parameter] public EventCallback<Requirement> OnOpenReq { get; set; }
+    [Parameter] public EventCallback<VvActivity> OnCreate { get; set; }
+
+    private int MethodFilter;
+
+    private IEnumerable<VvActivity> Shown => Design.VvActivities.Where(a => MethodFilter == 0 || a.MethodIds.Contains(MethodFilter));
+
+    private Task Create()
+    {
+        var a = new VvActivity
+        {
+            Id = Design.VvActivities.Count == 0 ? 1 : Design.VvActivities.Max(x => x.Id) + 1,
+            Name = "New activity",
+            MethodIds = MethodFilter == 0 ? [] : [MethodFilter],
+        };
+        Design.VvActivities.Add(a);
+        return OnCreate.InvokeAsync(a);
+    }
+}

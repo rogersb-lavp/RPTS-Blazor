@@ -1,0 +1,99 @@
+@* The drawer for one V&V activity: what it is, and the result for each requirement it covers. *@
+<aside class="rq-drawer" role="dialog" aria-label="Activity @A.Name">
+    <div class="rq-drawer-head">
+        <div>
+            <div class="muted" style="font-size:12px;font-weight:700">V&amp;V activity</div>
+            <h2>@(string.IsNullOrWhiteSpace(A.Name) ? "New activity" : A.Name)</h2>
+        </div>
+        <button class="btn ghost icon" aria-label="Close" @onclick="() => OnClose.InvokeAsync()"><Icon Name="x" /></button>
+    </div>
+    <div class="rq-drawer-body">
+        <div class="form-grid">
+            <div class="field wide"><label>Name</label><input class="input" @bind="A.Name" @bind:event="oninput" @bind:after="Changed" /></div>
+            <div class="field wide"><label>Description</label><textarea class="input" rows="2" @bind="A.Description" @bind:after="Changed"></textarea></div>
+            <div class="field wide"><label>Expected results</label><textarea class="input" rows="2" @bind="A.ExpectedResults" @bind:after="Changed"></textarea></div>
+            <div class="field"><label>Owner</label><input class="input" @bind="A.Owner" @bind:after="Changed" /></div>
+            <div class="field"><label>Tags</label><input class="input" @bind="A.Tags" @bind:after="Changed" placeholder="e.g. for review" /></div>
+        </div>
+        <h3 class="sub-h">V&amp;V methods</h3>
+        <div class="rq-methods">
+            @foreach (var m in Design.VvMethods)
+            {
+                <label class="check"><input type="checkbox" checked="@A.MethodIds.Contains(m.Id)" @onchange="e => ToggleMethod(m.Id, (bool)e.Value!)" /> @m.Name</label>
+            }
+        </div>
+
+        <h3 class="sub-h">Requirements it verifies</h3>
+        @foreach (var c in A.Checks.ToList())
+        {
+            var r = Design.Requirements.FirstOrDefault(x => x.Id == c.RequirementId);
+            if (r is null) continue;
+            <div class="rq-check">
+                <div class="rq-check-top">
+                    <ResultDot R="c.Result" /> <b>@r.Identifier</b>
+                    <select class="input cell" style="width:auto;margin-left:auto" value="@c.Result" @onchange="e => SetResult(c, e.Value?.ToString())">
+                        @foreach (var v in Enum.GetValues<VvResult>())
+                        {
+                            <option value="@v">@(v == VvResult.NotRun ? "Not run" : v.ToString())</option>
+                        }
+                    </select>
+                    <input class="input cell" type="date" style="width:150px" @bind="c.Date" @bind:after="Changed" aria-label="Date" />
+                    <button class="btn ghost icon" aria-label="Remove @r.Identifier" @onclick="() => { A.Checks.Remove(c); Changed(); }"><Icon Name="x" Size="15" /></button>
+                </div>
+                <div class="muted" style="font-size:13px">@r.Text</div>
+                <input class="input cell" placeholder="Note on the result (optional)" @bind="c.Note" @bind:after="Changed" />
+            </div>
+        }
+        <div class="input-wrap" style="margin-top:8px">
+            <span class="prefix"><Icon Name="search" Size="15" /></span>
+            <input class="input" placeholder="Find a requirement to add" @bind="Q" @bind:event="oninput" />
+        </div>
+        @if (Q.Trim().Length > 0)
+        {
+            <ul class="rq-pick">
+                @foreach (var x in Design.Requirements.Where(x => A.Checks.All(c => c.RequirementId != x.Id)
+                         && (x.Identifier.Contains(Q.Trim(), StringComparison.OrdinalIgnoreCase) || x.Text.Contains(Q.Trim(), StringComparison.OrdinalIgnoreCase))).Take(8))
+                {
+                    <li><button @onclick="() => AddReq(x)"><b>@x.Identifier</b> @x.Text</button></li>
+                }
+            </ul>
+        }
+    </div>
+    <div class="rq-drawer-foot">
+        <button class="btn danger" @onclick="() => OnDelete.InvokeAsync(A)"><Icon Name="trash" Size="15" /> Delete</button>
+        <span class="muted" style="margin-left:auto;font-size:12.5px">Changes need Save</span>
+        <button class="btn primary" @onclick="() => OnClose.InvokeAsync()">Done</button>
+    </div>
+</aside>
+
+@code {
+    [Parameter, EditorRequired] public Design Design { get; set; } = default!;
+    [Parameter, EditorRequired] public VvActivity A { get; set; } = default!;
+    [Parameter] public EventCallback OnChanged { get; set; }
+    [Parameter] public EventCallback OnClose { get; set; }
+    [Parameter] public EventCallback<VvActivity> OnDelete { get; set; }
+
+    private string Q = "";
+
+    private Task Changed() => OnChanged.InvokeAsync();
+
+    private async Task ToggleMethod(int id, bool on)
+    {
+        if (on) { if (!A.MethodIds.Contains(id)) A.MethodIds.Add(id); }
+        else A.MethodIds.Remove(id);
+        await Changed();
+    }
+
+    private async Task SetResult(VvCheck c, string? v)
+    {
+        if (Enum.TryParse<VvResult>(v, out var r)) { c.Result = r; c.Date = r == VvResult.NotRun ? null : c.Date ?? DateTime.Today; }
+        await Changed();
+    }
+
+    private async Task AddReq(Requirement r)
+    {
+        A.Checks.Add(new VvCheck { RequirementId = r.Id, Result = VvResult.NotRun });
+        Q = string.Empty;
+        await Changed();
+    }
+}

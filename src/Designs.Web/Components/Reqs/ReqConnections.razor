@@ -1,0 +1,87 @@
+@* The Connections view: requirements as cards in one lane per document, with a line from each parent to its child.
+   It shows the requirements in scope plus their parents and children, so you can see where each one comes from and what it drives. *@
+@if (Lanes.Count == 0)
+{
+    <div class="empty"><h3>Nothing to connect yet</h3><p>Give requirements parents in the editor ("Comes from") and the links show here.</p></div>
+}
+else
+{
+    <p class="muted" style="font-size:13px;margin:0 0 10px">Highlighted cards are in the document you picked. Lines run from a requirement down to the ones derived from it. Click a card to open it.</p>
+    <div class="rq-conn-wrap">
+        <div class="rq-conn" style="width:@(Width)px;height:@(Height)px">
+            <svg width="@Width" height="@Height" class="rq-conn-lines" aria-hidden="true">
+                @foreach (var (from, to) in Lines)
+                {
+                    var a = Pos[from];
+                    var b = Pos[to];
+                    var x1 = a.X + CardW / 2; var y1 = a.Y + CardH; var x2 = b.X + CardW / 2; var y2 = b.Y;
+                    var mid = (y1 + y2) / 2;
+                    <path d="@($"M{x1} {y1} C{x1} {mid}, {x2} {mid}, {x2} {y2}")" />
+                }
+            </svg>
+            @foreach (var lane in Lanes)
+            {
+                <div class="rq-lane" style="top:@(lane.Y)px;height:@(LaneH)px;width:@(Width)px">
+                    <div class="rq-lane-name">@lane.Doc.Name</div>
+                </div>
+                @foreach (var r in lane.Reqs)
+                {
+                    var p = Pos[r.Id];
+                    var st = Reqs.Status(Design, r);
+                    <button class="rq-card @(InScope.Contains(r.Id) ? "focus" : "") @st.Css" style="left:@(p.X)px;top:@(p.Y)px;width:@(CardW)px;height:@(CardH)px" @onclick="() => OnOpen.InvokeAsync(r)">
+                        <span class="rq-card-head">@r.Identifier</span>
+                        <span class="rq-card-text"><ReqText Text="@r.Text" /></span>
+                        <span class="rq-card-foot">@($"{st.Passed}/{st.Linked}") <i>@(st.Linked == 0 ? "no V&V yet" : st.Verified ? "verified" : "not verified")</i></span>
+                    </button>
+                }
+            }
+        </div>
+    </div>
+}
+
+@code {
+    [Parameter, EditorRequired] public Design Design { get; set; } = default!;
+    [Parameter, EditorRequired] public List<Requirement> Scope { get; set; } = [];
+    [Parameter] public EventCallback<Requirement> OnOpen { get; set; }
+
+    private const int CardW = 190, CardH = 118, Gap = 26, LaneH = 176, LaneTop = 34, Pad = 16;
+    private sealed record Lane(ReqNode Doc, List<Requirement> Reqs, int Y);
+    private List<Lane> Lanes = [];
+    private Dictionary<int, (int X, int Y)> Pos = [];
+    private List<(int From, int To)> Lines = [];
+    private HashSet<int> InScope = [];
+    private int Width, Height;
+
+    protected override void OnParametersSet()
+    {
+        InScope = Scope.Select(r => r.Id).ToHashSet();
+        var shown = new HashSet<int>(InScope);
+        foreach (var r in Scope) foreach (var p in r.ParentIds) shown.Add(p);
+        foreach (var r in Design.Requirements.Where(r => r.ParentIds.Any(InScope.Contains))) shown.Add(r.Id);
+
+        var reqs = Design.Requirements.Where(r => shown.Contains(r.Id)).ToList();
+        var docs = Reqs.Docs(Design);
+        Lanes = [];
+        var y = 0;
+        foreach (var d in docs)
+        {
+            var inDoc = reqs.Where(r => r.DocId == d.Id).OrderBy(r => r.Identifier, StringComparer.OrdinalIgnoreCase).ToList();
+            if (inDoc.Count == 0) continue;
+            Lanes.Add(new Lane(d, inDoc, y));
+            y += LaneH + 14;
+        }
+        var widest = Lanes.Count == 0 ? 0 : Lanes.Max(l => l.Reqs.Count);
+        Width = Math.Max(720, Pad * 2 + widest * (CardW + Gap) - Gap);
+        Height = Math.Max(0, y - 14);
+
+        Pos = [];
+        foreach (var lane in Lanes)
+        {
+            var rowW = lane.Reqs.Count * (CardW + Gap) - Gap;
+            var x0 = (Width - rowW) / 2;
+            for (var i = 0; i < lane.Reqs.Count; i++) Pos[lane.Reqs[i].Id] = (x0 + i * (CardW + Gap), lane.Y + LaneTop);
+        }
+        Lines = reqs.SelectMany(r => r.ParentIds.Where(Pos.ContainsKey).Select(p => (p, r.Id)))
+            .Where(l => Pos[l.p].Y < Pos[l.Item2].Y).ToList();
+    }
+}

@@ -1,0 +1,92 @@
+@* The Table view: one row per requirement with its V&V methods, activities, status, blocks and design references. *@
+<div class="tab-actions">
+    <span class="muted">@Rows.Count requirement@(Rows.Count == 1 ? "" : "s")@(Rows.Count == 0 ? "" : $", {Rows.Count(r => Reqs.Status(Design, r).Verified)} verified")</span>
+    <div class="input-wrap" style="width:260px">
+        <span class="prefix"><Icon Name="search" Size="15" /></span>
+        <input class="input" placeholder="Filter" @bind="Q" @bind:event="oninput" aria-label="Filter requirements" />
+    </div>
+    @if (CanAdd)
+    {
+        <button class="btn primary sm" @onclick="OnAdd"><Icon Name="plus" /> Add requirement</button>
+    }
+</div>
+
+@if (Rows.Count == 0)
+{
+    <div class="empty"><h3>No requirements here yet</h3><p>@(CanAdd ? "Add one, or piece some together from Scraps." : "Pick a document in the tree to add requirements to it.")</p></div>
+}
+else
+{
+    <div class="table-wrap">
+        <table class="data rq-table">
+            <thead>
+                <tr>
+                    <th style="width:92px">Identifier</th><th>Text</th><th style="width:200px">V&amp;V methods and activities</th>
+                    <th style="width:118px">V&amp;V status</th><th style="width:160px">Where in the design</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var r in Shown)
+                {
+                    var acts = Design.VvActivities.Where(a => a.Checks.Any(c => c.RequirementId == r.Id)).ToList();
+                    <tr>
+                        <td><button class="rq-id" @onclick="() => OnOpen.InvokeAsync(r)">@r.Identifier</button></td>
+                        <td class="rq-text"><ReqText Text="@r.Text" />
+                            @if (ShowDoc)
+                            {
+                                <div class="muted" style="font-size:12px;margin-top:2px">@DocName(r.DocId)</div>
+                            }
+                        </td>
+                        <td>
+                            @{ var methods = string.Join(", ", Design.VvMethods.Where(m => r.MethodIds.Contains(m.Id)).Select(m => m.Name)); }
+                            @if (methods.Length > 0)
+                            {
+                                <div class="rq-methods-line">@methods</div>
+                            }
+                            @foreach (var a in acts)
+                            {
+                                var c = a.Checks.First(x => x.RequirementId == r.Id);
+                                <div class="rq-act"><ResultDot R="c.Result" /> <button class="rq-link" @onclick="() => OnOpenActivity.InvokeAsync(a)">@a.Name</button></div>
+                            }
+                            @if (methods.Length == 0 && acts.Count == 0)
+                            {
+                                <span class="muted" style="font-size:12.5px">None yet</span>
+                            }
+                        </td>
+                        <td><VStatus S="Reqs.Status(Design, r)" /></td>
+                        <td>
+                            @if (!string.IsNullOrWhiteSpace(r.Blocks))
+                            {
+                                <div class="rq-ref"><b>@r.Blocks</b></div>
+                            }
+                            @foreach (var d in r.DesignRefs)
+                            {
+                                <div class="rq-ref">@RefIcon(d.Kind) @d.Label</div>
+                            }
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+}
+
+@code {
+    [Parameter, EditorRequired] public Design Design { get; set; } = default!;
+    [Parameter, EditorRequired] public List<Requirement> Rows { get; set; } = [];
+    [Parameter] public bool CanAdd { get; set; }
+    [Parameter] public bool ShowDoc { get; set; }
+    [Parameter] public EventCallback OnAdd { get; set; }
+    [Parameter] public EventCallback<Requirement> OnOpen { get; set; }
+    [Parameter] public EventCallback<VvActivity> OnOpenActivity { get; set; }
+
+    private string Q = "";
+
+    private IEnumerable<Requirement> Shown => Rows.Where(r => Q.Trim().Length == 0
+        || r.Identifier.Contains(Q.Trim(), StringComparison.OrdinalIgnoreCase)
+        || r.Text.Contains(Q.Trim(), StringComparison.OrdinalIgnoreCase)
+        || r.Blocks.Contains(Q.Trim(), StringComparison.OrdinalIgnoreCase));
+
+    private string DocName(int? id) => Design.ReqNodes.FirstOrDefault(n => n.Id == id)?.Name ?? "";
+    private static string RefIcon(RefKind k) => k switch { RefKind.BomLine => "BOM ·", RefKind.File => "File ·", RefKind.Part => "Part ·", _ => "" };
+}

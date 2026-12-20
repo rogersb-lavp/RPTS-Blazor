@@ -1,0 +1,127 @@
+@* Scraps: jot down bits of notes as they come, then tick a few that belong together and combine them into one requirement. *@
+<section class="panel rq-capture">
+    <div class="panel-body">
+        <textarea class="input" rows="2" placeholder="Jot a scrap: something heard, read or measured. Ctrl+Enter to add." @bind="NewText" @bind:event="oninput" @onkeydown="Key"></textarea>
+        <div class="rq-capture-row">
+            <input class="input" placeholder="Where from (call, datasheet, note…)" @bind="NewSource" />
+            <input class="input" placeholder="Tags" style="max-width:180px" @bind="NewTags" />
+            <button class="btn primary sm" disabled="@(NewText.Trim().Length == 0)" @onclick="Add"><Icon Name="plus" /> Add scrap</button>
+            <button class="btn sm" title="Make a scrap from each research note not already imported" @onclick="ImportNotes"><Icon Name="note" Size="15" /> From research notes</button>
+        </div>
+    </div>
+</section>
+
+<div class="tab-actions" style="margin-top:14px">
+    <div class="seg" role="group" aria-label="Show">
+        @foreach (var s in new[] { "Unused", "All", "Archived" })
+        {
+            <button class="@(Show == s ? "on" : "")" @onclick="() => Show = s">@s</button>
+        }
+    </div>
+    <div class="input-wrap" style="width:240px">
+        <span class="prefix"><Icon Name="search" Size="15" /></span>
+        <input class="input" placeholder="Filter" @bind="Q" @bind:event="oninput" aria-label="Filter scraps" />
+    </div>
+    @if (Picked.Count > 0)
+    {
+        <span class="muted">@Picked.Count picked</span>
+        <button class="btn ghost sm" @onclick="() => Picked.Clear()">Clear</button>
+        <button class="btn primary sm" @onclick="Combine"><Icon Name="branch" Size="15" /> Combine into a requirement</button>
+    }
+</div>
+
+@if (!Shown.Any())
+{
+    <div class="empty"><h3>@(Show == "Unused" ? "No loose scraps" : "No scraps")</h3><p>Jot things down above as you research, call suppliers and test. Tick the ones that belong together and combine them.</p></div>
+}
+<div class="rq-scraps">
+    @foreach (var s in Shown)
+    {
+        var used = UsedIn(s.Id);
+        <div class="rq-scrap @(Picked.Contains(s.Id) ? "picked" : "") @(s.Archived ? "archived" : "")" @onclick="() => Toggle(s.Id)">
+            <div class="rq-scrap-top">
+                <input type="checkbox" checked="@Picked.Contains(s.Id)" @onclick:stopPropagation="true" @onchange="() => Toggle(s.Id)" aria-label="Pick this scrap" />
+                <span class="muted">@s.Date.ToString("MMM d")</span>
+                @foreach (var t in s.Tags.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+                {
+                    <span class="tag light">@t</span>
+                }
+                <span style="margin-left:auto" @onclick:stopPropagation="true">
+                    <button class="btn ghost sm" title="@(s.Archived ? "Bring back" : "Archive")" @onclick="() => Archive(s)">@(s.Archived ? "Restore" : "Archive")</button>
+                </span>
+            </div>
+            <div class="rq-scrap-text">@s.Text</div>
+            <div class="rq-scrap-foot">
+                <span class="muted">@s.Source</span>
+                @foreach (var r in used)
+                {
+                    <button class="rq-used" @onclick:stopPropagation="true" @onclick="() => OnOpen.InvokeAsync(r)">→ @r.Identifier</button>
+                }
+            </div>
+        </div>
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public Design Design { get; set; } = default!;
+    [Parameter] public EventCallback OnChanged { get; set; }
+    [Parameter] public EventCallback<List<Scrap>> OnCombine { get; set; }
+    [Parameter] public EventCallback<Requirement> OnOpen { get; set; }
+
+    private string NewText = "", NewSource = "", NewTags = "", Q = "", Show = "Unused";
+    private readonly HashSet<int> Picked = [];
+
+    private List<Requirement> UsedIn(int scrapId) => Design.Requirements.Where(r => r.ScrapIds.Contains(scrapId)).ToList();
+
+    private IEnumerable<Scrap> Shown => Design.Scraps
+        .Where(s => Show switch { "Unused" => !s.Archived && UsedIn(s.Id).Count == 0, "Archived" => s.Archived, _ => !s.Archived })
+        .Where(s => Q.Trim().Length == 0 || s.Text.Contains(Q.Trim(), StringComparison.OrdinalIgnoreCase) || s.Source.Contains(Q.Trim(), StringComparison.OrdinalIgnoreCase) || s.Tags.Contains(Q.Trim(), StringComparison.OrdinalIgnoreCase))
+        .OrderByDescending(s => s.Date).ThenByDescending(s => s.Id);
+
+    private void Toggle(int id)
+    {
+        if (!Picked.Remove(id)) Picked.Add(id);
+    }
+
+    private async Task Key(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter" && e.CtrlKey) await Add();
+    }
+
+    private async Task Add()
+    {
+        if (NewText.Trim().Length == 0) return;
+        Design.Scraps.Add(new Scrap { Id = NextId(), Date = DateTime.Today, Text = NewText.Trim(), Source = NewSource.Trim(), Tags = NewTags.Trim() });
+        NewText = "";
+        await OnChanged.InvokeAsync();
+    }
+
+    private async Task ImportNotes()
+    {
+        var added = 0;
+        foreach (var n in Design.Notes)
+        {
+            var source = $"Research note: {n.Title}";
+            if (Design.Scraps.Any(s => s.Source == source)) continue;
+            Design.Scraps.Add(new Scrap { Id = NextId(), Date = n.Date, Text = n.Body, Source = source, Tags = n.Tags });
+            added++;
+        }
+        if (added > 0) await OnChanged.InvokeAsync();
+    }
+
+    private async Task Archive(Scrap s)
+    {
+        s.Archived = !s.Archived;
+        Picked.Remove(s.Id);
+        await OnChanged.InvokeAsync();
+    }
+
+    private async Task Combine()
+    {
+        var picked = Design.Scraps.Where(s => Picked.Contains(s.Id)).OrderBy(s => s.Date).ToList();
+        Picked.Clear();
+        await OnCombine.InvokeAsync(picked);
+    }
+
+    private int NextId() => Design.Scraps.Count == 0 ? 1 : Design.Scraps.Max(s => s.Id) + 1;
+}

@@ -42,6 +42,16 @@ public sealed class Design
     public List<DesignTask> Tasks { get; set; } = [];
     public List<Build> Builds { get; set; } = [];
     public List<ChangeRequest> Changes { get; set; } = [];
+
+    // ---- Requirements area
+    /// <summary>The requirements tree: folders (e.g. "1 System Requirements") holding documents (e.g. "FMU_Requirements").</summary>
+    public List<ReqNode> ReqNodes { get; set; } = [];
+    /// <summary>How requirements get verified on this design (HW Test, Design Review, Simulation…).</summary>
+    public List<VvMethod> VvMethods { get; set; } = [];
+    /// <summary>Planned reviews, tests and analyses, each with a result per requirement it covers.</summary>
+    public List<VvActivity> VvActivities { get; set; } = [];
+    /// <summary>Scraps of notes, waiting to be pieced together into requirements.</summary>
+    public List<Scrap> Scraps { get; set; } = [];
 }
 
 public sealed class ResearchNote
@@ -57,13 +67,97 @@ public sealed class ResearchNote
 public sealed class Requirement
 {
     public int Id { get; set; }
+    /// <summary>Its name on paper, e.g. "FMU-001": the document's prefix and a number.</summary>
+    public string Identifier { get; set; } = "";
+    /// <summary>The requirements document it belongs to.</summary>
+    public int? DocId { get; set; }
     public string Category { get; set; } = "";
+    /// <summary>The requirement itself, as a "shall" statement.</summary>
     public string Text { get; set; } = "";
     /// <summary>The number or condition to meet, e.g. "9–16 V".</summary>
     public string Target { get; set; } = "";
+    public string Rationale { get; set; } = "";
+    public string Priority { get; set; } = "Should";
+    /// <summary>Higher-level requirements this one comes from (its parents in the Connections view).</summary>
+    public List<int> ParentIds { get; set; } = [];
+    /// <summary>The V&amp;V methods that will show it is met.</summary>
+    public List<int> MethodIds { get; set; } = [];
+    /// <summary>Which part of the product it applies to, e.g. "Camera PCB".</summary>
+    public string Blocks { get; set; } = "";
+    /// <summary>Where the design meets it: BOM lines, files, library parts.</summary>
+    public List<DesignRef> DesignRefs { get; set; } = [];
+    /// <summary>The scraps of notes it was pieced together from.</summary>
+    public List<int> ScrapIds { get; set; } = [];
+    /// <summary>Set by hand when no V&amp;V activity covers it yet; activities' results win once there are any.</summary>
     public bool Verified { get; set; }
-    /// <summary>How it was shown to be met, e.g. "Build 2 bench test".</summary>
+    /// <summary>How it was shown to be met when verified by hand.</summary>
     public string VerifiedBy { get; set; } = "";
+}
+
+/// <summary>A folder or a document in the requirements tree.</summary>
+public sealed class ReqNode
+{
+    public int Id { get; set; }
+    public int? ParentId { get; set; }
+    public string Name { get; set; } = "";
+    /// <summary>For documents: the identifier prefix, e.g. "FMU" gives FMU-001, FMU-002…</summary>
+    public string Prefix { get; set; } = "";
+    public bool IsFolder { get; set; }
+    public int Sort { get; set; }
+}
+
+public sealed class VvMethod
+{
+    public int Id { get; set; }
+    public string Name { get; set; } = "";
+    public string Description { get; set; } = "";
+}
+
+public enum VvResult { NotRun, Passed, Failed }
+
+/// <summary>A review, test or analysis, and what it showed for each requirement it covers.</summary>
+public sealed class VvActivity
+{
+    public int Id { get; set; }
+    public string Name { get; set; } = "";
+    public string Description { get; set; } = "";
+    public string ExpectedResults { get; set; } = "";
+    public List<int> MethodIds { get; set; } = [];
+    public string Owner { get; set; } = "";
+    public string Tags { get; set; } = "";
+    public List<VvCheck> Checks { get; set; } = [];
+}
+
+/// <summary>One requirement covered by an activity, and its latest result.</summary>
+public sealed class VvCheck
+{
+    public int RequirementId { get; set; }
+    public VvResult Result { get; set; }
+    public DateTime? Date { get; set; }
+    public string Note { get; set; } = "";
+}
+
+public enum RefKind { BomLine, File, Part, Other }
+
+/// <summary>A link from a requirement to the thing in the design that meets it.</summary>
+public sealed class DesignRef
+{
+    public RefKind Kind { get; set; }
+    /// <summary>BOM line id, file id or part id, depending on <see cref="Kind"/>.</summary>
+    public int? TargetId { get; set; }
+    public string Label { get; set; } = "";
+}
+
+/// <summary>A scrap of a note: something heard, read or thought, before it becomes a requirement.</summary>
+public sealed class Scrap
+{
+    public int Id { get; set; }
+    public DateTime Date { get; set; } = DateTime.Today;
+    public string Text { get; set; } = "";
+    /// <summary>Where it came from: a call, a datasheet, a research note.</summary>
+    public string Source { get; set; } = "";
+    public string Tags { get; set; } = "";
+    public bool Archived { get; set; }
 }
 
 /// <summary>

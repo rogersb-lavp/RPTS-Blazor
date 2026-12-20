@@ -143,27 +143,32 @@
 
     case "reqs":
         <div class="tab-actions">
-            <span class="muted">@M.ReqVerified of @M.ReqTotal verified</span>
-            <button class="btn primary sm" @onclick="() => Add(D.Requirements, new Requirement())"><Icon Name="plus" /> Add requirement</button>
+            <span class="muted">@M.ReqVerified of @M.ReqTotal verified, @D.Scraps.Count(x => !x.Archived && D.Requirements.All(r => !r.ScrapIds.Contains(x.Id))) loose scraps</span>
+            <a class="btn primary sm" href="/requirements?design=@D.Id"><Icon Name="target" Size="15" /> Open the requirements workspace</a>
         </div>
-        <div class="table-wrap">
-            <table class="data edit">
-                <thead><tr><th style="width:140px">Category</th><th>Requirement</th><th style="width:170px">Target</th><th style="width:80px">Verified</th><th style="width:200px">How it was verified</th><th style="width:44px"></th></tr></thead>
-                <tbody>
-                    @foreach (var r in D.Requirements)
-                    {
-                        <tr>
-                            <td><input class="input cell" @bind="r.Category" @bind:after="Touch" aria-label="Category" /></td>
-                            <td><input class="input cell" @bind="r.Text" @bind:after="Touch" aria-label="Requirement" /></td>
-                            <td><input class="input cell" @bind="r.Target" @bind:after="Touch" aria-label="Target" /></td>
-                            <td class="center"><input type="checkbox" class="cell-check" @bind="r.Verified" @bind:after="Touch" aria-label="Verified" /></td>
-                            <td><input class="input cell" @bind="r.VerifiedBy" @bind:after="Touch" aria-label="Verified by" /></td>
-                            <td><button class="btn ghost icon" title="Delete" aria-label="Delete requirement" @onclick="() => Remove(D.Requirements, r)"><Icon Name="trash" Size="16" /></button></td>
-                        </tr>
-                    }
-                </tbody>
-            </table>
-        </div>
+        @if (D.Requirements.Count == 0)
+        {
+            <div class="empty"><h3>No requirements yet</h3><p>Write them, link them and plan their verification in the requirements workspace.</p></div>
+        }
+        else
+        {
+            <div class="table-wrap">
+                <table class="data rq-table">
+                    <thead><tr><th style="width:110px">Identifier</th><th>Requirement</th><th style="width:150px">Target</th><th style="width:130px">V&amp;V status</th></tr></thead>
+                    <tbody>
+                        @foreach (var r in D.Requirements.OrderBy(r => r.Identifier, StringComparer.OrdinalIgnoreCase))
+                        {
+                            <tr>
+                                <td><a class="rq-id" href="/requirements?design=@D.Id">@r.Identifier</a></td>
+                                <td class="rq-text"><ReqText Text="@r.Text" /></td>
+                                <td>@r.Target</td>
+                                <td><VStatus S="Reqs.Status(D, r)" /></td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
         break;
 
     case "bom":

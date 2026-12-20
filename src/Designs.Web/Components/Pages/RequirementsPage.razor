@@ -1,93 +1,439 @@
 @page "/requirements"
+@implements IDisposable
 @inject IDesignStore Store
+@inject IPartStore PartStore
+@inject IFileStore FileStore
+@inject NavigationManager Nav
+@inject Toasts Toasts
 
 <PageTitle>Requirements · Design Tracker</PageTitle>
 
-<div class="page-head">
-    <div class="titles">
-        <h1>Requirements</h1>
-        <p>Every requirement across active designs, and whether it has been verified. Edit them on each design's Requirements tab.</p>
+<div class="rq-top">
+    <div>
+        <div class="crumbs" style="margin:0">
+            Requirements
+            @if (D is not null)
+            {
+                <span> / <a href="/designs/@D.Id">@D.Number</a> / @SelTitle</span>
+            }
+        </div>
+        <h1 style="margin:2px 0 0">Requirements</h1>
+    </div>
+    <div class="rq-design-pick">
+        <label for="design-pick" class="muted">Design</label>
+        <select id="design-pick" class="input" value="@DesignId" @onchange="PickDesign">
+            @foreach (var d in AllDesigns)
+            {
+                <option value="@d.Id">@($"{d.Number}  –  {d.Name}")</option>
+            }
+        </select>
     </div>
 </div>
 
-@if (Designs is null)
+@if (D is null)
 {
-    <p class="muted">Loading…</p>
+    <p class="muted">@(Loaded ? "No designs yet. Create one first." : "Loading…")</p>
     return;
 }
 
-<div class="stats">
-    <div class="stat"><div class="v num">@All.Count</div><div class="l">Requirements</div><div class="sub">Across @Designs.Count active designs</div></div>
-    <div class="stat"><div class="v num">@All.Count(r => r.R.Verified)</div><div class="l">Verified</div><div class="sub">@Pct(All.Count(r => r.R.Verified), All.Count) of all</div></div>
-    <div class="stat"><div class="v num">@All.Count(r => !r.R.Verified)</div><div class="l">Still to verify</div><div class="sub">Need a test or other evidence</div></div>
-    <div class="stat"><div class="v num">@Designs.Count(d => d.Requirements.Count == 0)</div><div class="l">Designs with none</div><div class="sub">Write requirements before layout</div></div>
-</div>
-
-<div style="height:18px"></div>
-
-<div class="toolbar">
-    <div class="grow input-wrap">
-        <span class="prefix"><Icon Name="search" Size="15" /></span>
-        <input class="input" placeholder="Search requirements" @bind="Q" @bind:event="oninput" aria-label="Search requirements" />
-    </div>
-    <div class="seg" role="group" aria-label="Show">
-        @foreach (var s in new[] { "All", "To verify", "Verified" })
+<div class="rq-shell">
+    <nav class="rq-tree" aria-label="Requirements tree">
+        <button class="rq-node root @(Sel == "all" ? "on" : "")" @onclick="@(() => Select("all"))">
+            <Icon Name="target" Size="15" /> Requirements <span class="rq-count">@D.Requirements.Count</span>
+        </button>
+        @foreach (var n in Children(null))
         {
-            <button class="@(Show == s ? "on" : "")" @onclick="() => Show = s">@s</button>
+            @Node(n, 1)
         }
-    </div>
+        <div class="rq-tree-add">
+            <button class="cell-link" @onclick="AddFolder">+ Folder</button>
+            <button class="cell-link" @onclick="AddDoc">+ Document</button>
+        </div>
+
+        <div class="rq-node root static"><Icon Name="beaker" Size="15" /> Verification &amp; Validation</div>
+        <button class="rq-node l1 @(Sel == "methods" ? "on" : "")" @onclick="@(() => Select("methods"))"><Icon Name="check" Size="14" /> V&amp;V Methods <span class="rq-count">@D.VvMethods.Count</span></button>
+        <button class="rq-node l1 @(Sel == "activities" ? "on" : "")" @onclick="@(() => Select("activities"))"><Icon Name="list" Size="14" /> Activities <span class="rq-count">@D.VvActivities.Count</span></button>
+
+        <button class="rq-node root @(Sel == "scraps" ? "on" : "")" @onclick="@(() => Select("scraps"))" style="margin-top:12px">
+            <Icon Name="note" Size="15" /> Scraps <span class="rq-count hot">@LooseScraps</span>
+        </button>
+    </nav>
+
+    <section class="rq-main">
+        @if (Sel is "methods")
+        {
+            <h2 class="rq-h">V&amp;V Methods</h2>
+            <MethodsView Design="D" OnChanged="Touch" />
+        }
+        else if (Sel is "activities")
+        {
+            <h2 class="rq-h">Activities</h2>
+            <ActivitiesView Design="D" OnOpen="OpenActivity" OnOpenReq="OpenReq" OnCreate="CreatedActivity" />
+        }
+        else if (Sel is "scraps")
+        {
+            <h2 class="rq-h">Scraps <span class="muted" style="font-size:15px;font-weight:600">notes to piece into requirements</span></h2>
+            <ScrapsView Design="D" OnChanged="Touch" OnCombine="Combine" OnOpen="OpenReq" />
+        }
+        else
+        {
+            <div class="rq-viewbar">
+                <h2 class="rq-h" style="margin:0">@SelTitle</h2>
+                <div class="seg" role="tablist" aria-label="View">
+                    @foreach (var v in Views)
+                    {
+                        <button role="tab" aria-selected="@(View == v)" class="@(View == v ? "on" : "")" @onclick="() => View = v">@v</button>
+                    }
+                </div>
+            </div>
+            @switch (View)
+            {
+                case "Table":
+                    <ReqTable Design="D" Rows="ScopeReqs" CanAdd="SelDoc is not null" ShowDoc="SelDoc is null" OnAdd="AddReq" OnOpen="OpenReq" OnOpenActivity="OpenActivity" />
+                    break;
+                case "Connections":
+                    <ReqConnections Design="D" Scope="ScopeReqs" OnOpen="OpenReq" />
+                    break;
+                case "V. Status":
+                    <ReqStatusView Design="D" Rows="ScopeReqs" OnOpen="OpenReq" />
+                    break;
+                case "V. matrix":
+                    <ReqMatrix Design="D" Rows="ScopeReqs" OnChanged="Touch" OnOpen="OpenReq" />
+                    break;
+                case "Properties":
+                    @if (SelNode is { } node)
+                    {
+                        <section class="panel" style="max-width:640px">
+                            <div class="panel-body">
+                                <div class="form-grid">
+                                    <div class="field wide"><label>@(node.IsFolder ? "Folder name" : "Document name")</label><input class="input" @bind="node.Name" @bind:after="Touch" /></div>
+                                    @if (!node.IsFolder)
+                                    {
+                                        <div class="field"><label>Identifier prefix</label><input class="input mono" @bind="node.Prefix" @bind:after="Touch" placeholder="e.g. FMU" /></div>
+                                    }
+                                    <div class="field">
+                                        <label>In folder</label>
+                                        <select class="input" value="@(node.ParentId?.ToString() ?? "")" @onchange="e => MoveNode(node, e.Value?.ToString())">
+                                            <option value="">(top level)</option>
+                                            @foreach (var f in D.ReqNodes.Where(f => f.IsFolder && f.Id != node.Id))
+                                            {
+                                                <option value="@f.Id">@f.Name</option>
+                                            }
+                                        </select>
+                                    </div>
+                                    <div class="field"><label>Order</label><input class="input" type="number" @bind="node.Sort" @bind:after="Touch" /></div>
+                                </div>
+                                <p class="muted" style="font-size:13px">New requirements in a document are numbered with its prefix (@(node.Prefix)-001, @(node.Prefix)-002…). Changing the prefix doesn't renumber existing ones.</p>
+                                <button class="btn danger sm" disabled="@(!CanDelete(node))" title="@(CanDelete(node) ? "" : "Empty it first")" @onclick="() => DeleteNode(node)"><Icon Name="trash" Size="15" /> Delete @(node.IsFolder ? "folder" : "document")</button>
+                            </div>
+                        </section>
+                    }
+                    else
+                    {
+                        <p class="muted">Pick a folder or document in the tree to rename or move it.</p>
+                    }
+                    break;
+            }
+        }
+    </section>
 </div>
 
-@foreach (var d in Designs)
+@if (EditReq is { } er)
 {
-    var rows = Shown.Where(x => x.D.Id == d.Id).ToList();
-    if (rows.Count == 0) continue;
-    <section class="panel" style="margin-bottom:16px">
-        <div class="panel-head">
-            <h2><a href="/designs/@d.Id?tab=reqs">@d.Number</a> @d.Name</h2>
-            <span class="aside">@($"{d.Requirements.Count(r => r.Verified)} of {d.Requirements.Count} verified, Rev {d.Revision} in work")</span>
-        </div>
-        <div class="panel-body" style="padding-top:8px">
-            <div class="table-wrap">
-                <table class="data compact">
-                    <thead><tr><th style="width:60px"></th><th style="width:150px">Category</th><th>Requirement</th><th style="width:200px">Target</th><th style="width:220px">How it was verified</th></tr></thead>
-                    <tbody>
-                        @foreach (var x in rows)
-                        {
-                            <tr class="@(x.R.Verified ? "" : "row-warn")">
-                                <td class="center">@(x.R.Verified ? "✓" : "○")</td>
-                                <td>@x.R.Category</td>
-                                <td class="name" style="font-weight:600">@x.R.Text</td>
-                                <td>@x.R.Target</td>
-                                <td class="muted">@(x.R.Verified ? x.R.VerifiedBy : "Not yet")</td>
-                            </tr>
-                        }
-                    </tbody>
-                </table>
-            </div>
-        </div>
-    </section>
+    <div class="rq-scrim" @onclick="CloseReq"></div>
+    <ReqEditor Design="D" R="er" Parts="Parts" Files="FileList" IsNew="EditIsNew" OnChanged="Touch" OnClose="CloseReq" OnDelete="DeleteReq" />
 }
-@if (!Shown.Any())
+@if (EditAct is { } ea)
 {
-    <div class="empty"><h3>Nothing to show</h3><p>No requirements match.</p></div>
+    <div class="rq-scrim" @onclick="() => EditAct = null"></div>
+    <ActivityEditor Design="D" A="ea" OnChanged="Touch" OnClose="() => EditAct = null" OnDelete="DeleteActivity" />
 }
+
+@if (Dirty)
+{
+    <div class="savebar">
+        <div class="msg"><b>Unsaved changes</b> to @D.Number requirements</div>
+        <button class="btn" @onclick="Discard">Discard</button>
+        <button class="btn primary" @onclick="Save" disabled="@Saving">Save changes</button>
+    </div>
+}
+
+<ConfirmDialog @bind-Open="AskLeave" Title="Leave without saving?" ConfirmText="Discard changes" Danger="true" OnConfirm="ConfirmLeave">
+    <p>You have unsaved changes to @D.Number's requirements.</p>
+</ConfirmDialog>
 
 @code {
-    private List<Design>? Designs;
-    private List<(Design D, Requirement R)> All = [];
-    private string Q = "", Show = "All";
+    [SupplyParameterFromQuery(Name = "design")] public int? DesignQuery { get; set; }
 
-    private IEnumerable<(Design D, Requirement R)> Shown => All
-        .Where(x => Show switch { "To verify" => !x.R.Verified, "Verified" => x.R.Verified, _ => true })
-        .Where(x => Q.Trim().Length == 0 || x.R.Text.Contains(Q.Trim(), StringComparison.OrdinalIgnoreCase)
-                    || x.R.Category.Contains(Q.Trim(), StringComparison.OrdinalIgnoreCase) || x.R.Target.Contains(Q.Trim(), StringComparison.OrdinalIgnoreCase));
+    private static readonly string[] Views = ["Table", "Connections", "V. Status", "V. matrix", "Properties"];
+    private List<Design> AllDesigns = [];
+    private Design? D;
+    private int DesignId;
+    private Dictionary<int, Part> Parts = [];
+    private List<DesignFile> FileList = [];
+    private string Sel = "all", View = "Table";
+    private bool Loaded, Dirty, Saving, AskLeave, EditIsNew;
+    private Requirement? EditReq;
+    private VvActivity? EditAct;
+    private string? _leaveTo;
+    private IDisposable? _nav;
+    private readonly HashSet<int> Collapsed = [];
+
+    private ReqNode? SelNode => Sel.StartsWith("node:") && int.TryParse(Sel[5..], out var id) ? D?.ReqNodes.FirstOrDefault(n => n.Id == id) : null;
+    private ReqNode? SelDoc => SelNode is { IsFolder: false } n ? n : null;
+    private string SelTitle => Sel switch { "all" => "All requirements", "methods" => "V&V Methods", "activities" => "Activities", "scraps" => "Scraps", _ => SelNode?.Name ?? "" };
+    private int LooseScraps => D?.Scraps.Count(s => !s.Archived && D.Requirements.All(r => !r.ScrapIds.Contains(s.Id))) ?? 0;
+
+    private List<Requirement> ScopeReqs
+    {
+        get
+        {
+            if (D is null) return [];
+            var docs = SelNode is { } n ? Reqs.DocsUnder(D, n.Id) : Reqs.Docs(D);
+            var order = docs.Select((d, i) => (d.Id, i)).ToDictionary(x => x.Id, x => x.i);
+            return D.Requirements.Where(r => r.DocId is { } doc && order.ContainsKey(doc))
+                .OrderBy(r => order[r.DocId!.Value]).ThenBy(r => r.Identifier, StringComparer.OrdinalIgnoreCase).ToList();
+        }
+    }
 
     protected override async Task OnInitializedAsync()
     {
-        Designs = (await Store.ListAsync()).Where(d => d.Stage is not (Stage.OnHold or Stage.Production)).OrderBy(d => d.Number).ToList();
-        All = Designs.SelectMany(d => d.Requirements.Select(r => (d, r))).ToList();
+        AllDesigns = (await Store.ListAsync()).OrderBy(d => d.Number).ToList();
+        Parts = (await PartStore.ListAsync()).ToDictionary(p => p.Id);
+        DesignId = DesignQuery ?? AllDesigns.FirstOrDefault(d => d.Stage is not (Stage.OnHold or Stage.Production))?.Id ?? AllDesigns.FirstOrDefault()?.Id ?? 0;
+        await Load();
     }
 
-    private static string Pct(int a, int b) => b == 0 ? "—" : $"{100.0 * a / b:0}%";
+    protected override void OnAfterRender(bool firstRender)
+    {
+        if (firstRender) _nav = Nav.RegisterLocationChangingHandler(OnLeaving);
+    }
+
+    private async Task Load()
+    {
+        var d = DesignId == 0 ? null : await Store.GetAsync(DesignId);
+        D = d is null ? null : Copy.Deep(d);
+        Loaded = true;
+        Dirty = false;
+        EditReq = null;
+        EditAct = null;
+        if (D is null) return;
+        FileList = await FileStore.ListAsync(D.Id);
+        // Older designs get a tree and identifiers; that counts as a change to save.
+        if (Reqs.Ensure(D)) Dirty = true;
+        if (Sel.StartsWith("node:") && SelNode is null) Sel = "all";
+    }
+
+    private async Task PickDesign(ChangeEventArgs e)
+    {
+        if (!int.TryParse(e.Value?.ToString(), out var id) || id == DesignId) return;
+        if (Dirty) { Toasts.Show("Save or discard your changes before switching designs.", error: true); StateHasChanged(); return; }
+        DesignId = id;
+        Sel = "all";
+        await Load();
+        Nav.NavigateTo($"/requirements?design={id}", replace: true);
+    }
+
+    private void Touch() => Dirty = true;
+
+    private void Select(string s)
+    {
+        Sel = s;
+        if (s.StartsWith("node:") && View == "Properties" && SelNode is null) View = "Table";
+    }
+
+    private IEnumerable<ReqNode> Children(int? parent) => D!.ReqNodes.Where(n => n.ParentId == parent).OrderBy(n => n.Sort).ThenBy(n => n.Name);
+
+    private int CountUnder(ReqNode n)
+    {
+        var docs = Reqs.DocsUnder(D!, n.Id).Select(d => d.Id).ToHashSet();
+        return D!.Requirements.Count(r => r.DocId is { } doc && docs.Contains(doc));
+    }
+
+    private RenderFragment Node(ReqNode n, int depth) => __builder =>
+    {
+        var open = !Collapsed.Contains(n.Id);
+        <div class="rq-node-row" style="padding-left:@(depth * 14)px">
+            @if (n.IsFolder)
+            {
+                <button class="rq-twist" aria-label="@(open ? "Collapse" : "Expand")" @onclick="() => { if (!Collapsed.Remove(n.Id)) Collapsed.Add(n.Id); }">@(open ? "▾" : "▸")</button>
+            }
+            else
+            {
+                <span class="rq-twist"></span>
+            }
+            <button class="rq-node @(Sel == $"node:{n.Id}" ? "on" : "")" @onclick="@(() => Select($"node:{n.Id}"))">
+                @if (n.IsFolder)
+                {
+                    <span class="rq-folder"></span>
+                }
+                else
+                {
+                    <Icon Name="file" Size="14" />
+                }
+                <span class="rq-node-name">@n.Name</span>
+                <span class="rq-count">@CountUnder(n)</span>
+            </button>
+        </div>
+        @if (n.IsFolder && open)
+        {
+            foreach (var c in Children(n.Id))
+            {
+                @Node(c, depth + 1)
+            }
+        }
+    };
+
+    // ---- tree editing
+    private void AddFolder()
+    {
+        var id = D!.ReqNodes.Count == 0 ? 1 : D.ReqNodes.Max(n => n.Id) + 1;
+        var sort = D.ReqNodes.Where(n => n.ParentId is null).Select(n => n.Sort).DefaultIfEmpty(-1).Max() + 1;
+        D.ReqNodes.Add(new ReqNode { Id = id, Name = $"{sort} New folder", IsFolder = true, Sort = sort });
+        Sel = $"node:{id}";
+        View = "Properties";
+        Touch();
+    }
+
+    private void AddDoc()
+    {
+        var parent = SelNode is { IsFolder: true } f ? f.Id : SelNode?.ParentId ?? D!.ReqNodes.FirstOrDefault(n => n.IsFolder)?.Id;
+        var id = D!.ReqNodes.Count == 0 ? 1 : D.ReqNodes.Max(n => n.Id) + 1;
+        D.ReqNodes.Add(new ReqNode { Id = id, ParentId = parent, Name = "New_Requirements", Prefix = "NEW", Sort = D.ReqNodes.Count(n => n.ParentId == parent) });
+        Collapsed.Remove(parent ?? 0);
+        Sel = $"node:{id}";
+        View = "Properties";
+        Touch();
+    }
+
+    private void MoveNode(ReqNode node, string? parent)
+    {
+        node.ParentId = int.TryParse(parent, out var p) ? p : null;
+        Touch();
+    }
+
+    private bool CanDelete(ReqNode n) => n.IsFolder ? D!.ReqNodes.All(x => x.ParentId != n.Id) : D!.Requirements.All(r => r.DocId != n.Id);
+
+    private void DeleteNode(ReqNode n)
+    {
+        if (!CanDelete(n)) return;
+        D!.ReqNodes.Remove(n);
+        Sel = "all";
+        View = "Table";
+        Touch();
+    }
+
+    // ---- requirements
+    private void AddReq()
+    {
+        if (SelDoc is not { } doc) return;
+        var r = new Requirement { Id = NextReqId(), DocId = doc.Id, Identifier = Reqs.NextIdentifier(D!, doc.Id), Category = doc.Name.Replace('_', ' ') };
+        D!.Requirements.Add(r);
+        EditReq = r;
+        EditIsNew = true;
+        Touch();
+    }
+
+    private void Combine(List<Scrap> scraps)
+    {
+        if (scraps.Count == 0) return;
+        var doc = SelDoc ?? Reqs.Docs(D!).FirstOrDefault();
+        var r = new Requirement
+        {
+            Id = NextReqId(), DocId = doc?.Id, Identifier = Reqs.NextIdentifier(D!, doc?.Id),
+            Text = Reqs.Combine(scraps), ScrapIds = scraps.Select(s => s.Id).ToList(),
+            Rationale = string.Join("; ", scraps.Select(s => s.Source).Where(s => s.Length > 0).Distinct()),
+        };
+        D!.Requirements.Add(r);
+        EditReq = r;
+        EditIsNew = true;
+        Touch();
+        Toasts.Show($"Started {r.Identifier} from {scraps.Count} scrap{(scraps.Count == 1 ? "" : "s")}. Edit it into one \"shall\" statement and pick its document.");
+    }
+
+    private int NextReqId() => D!.Requirements.Count == 0 ? 1 : D.Requirements.Max(x => x.Id) + 1;
+
+    private void OpenReq(Requirement r) { EditAct = null; EditReq = r; EditIsNew = false; }
+
+    private void CloseReq()
+    {
+        // A new requirement left completely empty is dropped.
+        if (EditIsNew && EditReq is { } r && string.IsNullOrWhiteSpace(r.Text) && r.ScrapIds.Count == 0) D!.Requirements.Remove(r);
+        EditReq = null;
+        EditIsNew = false;
+    }
+
+    private void DeleteReq(Requirement r)
+    {
+        D!.Requirements.Remove(r);
+        foreach (var x in D.Requirements) x.ParentIds.Remove(r.Id);
+        foreach (var a in D.VvActivities) a.Checks.RemoveAll(c => c.RequirementId == r.Id);
+        EditReq = null;
+        Touch();
+        Toasts.Show($"Deleted {r.Identifier}. Save to keep the change.");
+    }
+
+    // ---- activities
+    private void OpenActivity(VvActivity a) { EditReq = null; EditAct = a; }
+    private void CreatedActivity(VvActivity a) { Touch(); OpenActivity(a); }
+
+    private void DeleteActivity(VvActivity a)
+    {
+        D!.VvActivities.Remove(a);
+        EditAct = null;
+        Touch();
+    }
+
+    // ---- save
+    private async Task Save()
+    {
+        if (D is null) return;
+        var dup = D.Requirements.GroupBy(r => r.Identifier.Trim(), StringComparer.OrdinalIgnoreCase).FirstOrDefault(g => g.Key.Length > 0 && g.Count() > 1);
+        if (dup is not null) { Toasts.Show($"Two requirements are both {dup.Key}. Give one a new identifier.", error: true); return; }
+        Saving = true;
+        try
+        {
+            var fresh = await Store.GetAsync(D.Id);
+            if (fresh is null) { Toasts.Show("This design no longer exists.", error: true); return; }
+            // Only the requirements area is saved from here; the rest of the design stays as stored.
+            fresh.Requirements = D.Requirements;
+            fresh.ReqNodes = D.ReqNodes;
+            fresh.VvMethods = D.VvMethods;
+            fresh.VvActivities = D.VvActivities;
+            fresh.Scraps = D.Scraps;
+            await Store.UpdateAsync(Copy.Deep(fresh));
+            var sel = Sel;
+            await Load();
+            Sel = sel;
+            Toasts.Show($"Saved {D!.Number} requirements.");
+        }
+        finally { Saving = false; }
+    }
+
+    private async Task Discard()
+    {
+        await Load();
+        Toasts.Show("Changes discarded.");
+    }
+
+    private ValueTask OnLeaving(LocationChangingContext ctx)
+    {
+        if (Dirty && !ctx.TargetLocation.Contains("/requirements?design=", StringComparison.OrdinalIgnoreCase))
+        {
+            ctx.PreventNavigation();
+            _leaveTo = ctx.TargetLocation;
+            AskLeave = true;
+            StateHasChanged();
+        }
+        return ValueTask.CompletedTask;
+    }
+
+    private void ConfirmLeave()
+    {
+        Dirty = false;
+        AskLeave = false;
+        if (_leaveTo is { } to) Nav.NavigateTo(to);
+    }
+
+    public void Dispose() => _nav?.Dispose();
 }

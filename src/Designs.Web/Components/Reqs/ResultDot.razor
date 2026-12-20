@@ -1,0 +1,4 @@
+<span class="rq-dot @(R switch { VvResult.Passed => "ok", VvResult.Failed => "bad", _ => "none" })" title="@(R switch { VvResult.Passed => "Passed", VvResult.Failed => "Failed", _ => "Not run" })"></span>
+@code {
+    [Parameter] public VvResult R { get; set; }
+}

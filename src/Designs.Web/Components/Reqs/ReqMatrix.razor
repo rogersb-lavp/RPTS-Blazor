@@ -1,0 +1,74 @@
+@* The V. matrix view: requirements down the side, V&V activities across the top.
+   Click a cell to cycle it: not covered → planned (not run) → passed → failed → not covered. *@
+@if (Rows.Count == 0 || Design.VvActivities.Count == 0)
+{
+    <div class="empty"><h3>Nothing to show yet</h3><p>@(Design.VvActivities.Count == 0 ? "Create V&V activities first (Verification & Validation → Activities)." : "No requirements here yet.")</p></div>
+}
+else
+{
+    <p class="muted" style="font-size:13px;margin:0 0 10px">Click a cell to cycle it: not covered → planned → passed → failed. Changes need Save.</p>
+    <div class="table-wrap">
+        <table class="rq-matrix">
+            <thead>
+                <tr>
+                    <th class="corner">Requirement</th>
+                    @foreach (var a in Cols)
+                    {
+                        <th class="act" title="@a.Description"><span>@a.Name</span></th>
+                    }
+                    <th class="st">Status</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var r in Rows)
+                {
+                    <tr>
+                        <th class="req"><button class="rq-id" @onclick="() => OnOpen.InvokeAsync(r)">@r.Identifier</button> <span class="muted">@Short(r.Text)</span></th>
+                        @foreach (var a in Cols)
+                        {
+                            var c = a.Checks.FirstOrDefault(x => x.RequirementId == r.Id);
+                            <td class="cell @(c is null ? "" : "on")" @onclick="() => Cycle(a, r)" title="@(c is null ? "Not covered" : c.Result.ToString())">
+                                @if (c is not null)
+                                {
+                                    <ResultDot R="c.Result" />
+                                }
+                            </td>
+                        }
+                        <td class="st"><VStatus S="Reqs.Status(Design, r)" /></td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+    <label class="check" style="margin-top:10px"><input type="checkbox" @bind="AllActivities" /> Show every activity, not only those covering these requirements</label>
+}
+
+@code {
+    [Parameter, EditorRequired] public Design Design { get; set; } = default!;
+    [Parameter, EditorRequired] public List<Requirement> Rows { get; set; } = [];
+    [Parameter] public EventCallback OnChanged { get; set; }
+    [Parameter] public EventCallback<Requirement> OnOpen { get; set; }
+
+    private bool AllActivities;
+
+    private IEnumerable<VvActivity> Cols
+    {
+        get
+        {
+            var covering = Design.VvActivities.Where(a => a.Checks.Any(c => Rows.Any(r => r.Id == c.RequirementId))).ToList();
+            return AllActivities || covering.Count == 0 ? Design.VvActivities : covering;
+        }
+    }
+
+    private async Task Cycle(VvActivity a, Requirement r)
+    {
+        var c = a.Checks.FirstOrDefault(x => x.RequirementId == r.Id);
+        if (c is null) a.Checks.Add(new VvCheck { RequirementId = r.Id, Result = VvResult.NotRun });
+        else if (c.Result == VvResult.NotRun) { c.Result = VvResult.Passed; c.Date = DateTime.Today; }
+        else if (c.Result == VvResult.Passed) { c.Result = VvResult.Failed; c.Date = DateTime.Today; }
+        else a.Checks.Remove(c);
+        await OnChanged.InvokeAsync();
+    }
+
+    private static string Short(string t) => t.Length <= 60 ? t : t[..57] + "…";
+}

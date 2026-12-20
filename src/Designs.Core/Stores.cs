@@ -73,5 +73,9 @@ public static class Ids
         Fill(d.Tasks, x => x.Id, (x, v) => x.Id = v);
         Fill(d.Builds, x => x.Id, (x, v) => x.Id = v);
         Fill(d.Changes, x => x.Id, (x, v) => x.Id = v);
+        Fill(d.ReqNodes, x => x.Id, (x, v) => x.Id = v);
+        Fill(d.VvMethods, x => x.Id, (x, v) => x.Id = v);
+        Fill(d.VvActivities, x => x.Id, (x, v) => x.Id = v);
+        Fill(d.Scraps, x => x.Id, (x, v) => x.Id = v);
     }
 }

@@ -1,0 +1,45 @@
+@* V&V methods: the ways a requirement can be shown to be met on this design. *@
+<div class="tab-actions">
+    <span class="muted">Requirements say which method will verify them; activities say which method they use.</span>
+    <button class="btn primary sm" @onclick="Add"><Icon Name="plus" /> Add method</button>
+</div>
+<div class="table-wrap">
+    <table class="data edit">
+        <thead><tr><th style="width:240px">Method</th><th>What it means here</th><th style="width:110px" class="right">Requirements</th><th style="width:100px" class="right">Activities</th><th style="width:44px"></th></tr></thead>
+        <tbody>
+            @foreach (var m in Design.VvMethods)
+            {
+                var used = Design.Requirements.Count(r => r.MethodIds.Contains(m.Id));
+                var acts = Design.VvActivities.Count(a => a.MethodIds.Contains(m.Id));
+                <tr>
+                    <td><input class="input cell" @bind="m.Name" @bind:after="Changed" aria-label="Method name" /></td>
+                    <td><input class="input cell" @bind="m.Description" @bind:after="Changed" aria-label="Description" /></td>
+                    <td class="right num">@used</td>
+                    <td class="right num">@acts</td>
+                    <td><button class="btn ghost icon" title="Delete method" aria-label="Delete method" @onclick="() => Remove(m)"><Icon Name="trash" Size="16" /></button></td>
+                </tr>
+            }
+        </tbody>
+    </table>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public Design Design { get; set; } = default!;
+    [Parameter] public EventCallback OnChanged { get; set; }
+
+    private Task Changed() => OnChanged.InvokeAsync();
+
+    private async Task Add()
+    {
+        Design.VvMethods.Add(new VvMethod { Id = Design.VvMethods.Count == 0 ? 1 : Design.VvMethods.Max(m => m.Id) + 1, Name = "New method" });
+        await Changed();
+    }
+
+    private async Task Remove(VvMethod m)
+    {
+        Design.VvMethods.Remove(m);
+        foreach (var r in Design.Requirements) r.MethodIds.Remove(m.Id);
+        foreach (var a in Design.VvActivities) a.MethodIds.Remove(m.Id);
+        await Changed();
+    }
+}

@@ -79,6 +79,19 @@ public static class DemoData
 
     private static BomLine L(string refDes, int partId, int qty = 1) => new() { RefDes = refDes, PartId = partId, Qty = qty };
 
+    private static Requirement R(int id, string ident, int doc, string cat, string text, string target, string priority, int[] parents, int[] methods,
+        string blocks = "", List<DesignRef>? refs = null, int[]? scraps = null) => new()
+    {
+        Id = id, Identifier = ident, DocId = doc, Category = cat, Text = text, Target = target, Priority = priority,
+        ParentIds = [.. parents], MethodIds = [.. methods], Blocks = blocks, DesignRefs = refs ?? [], ScrapIds = [.. scraps ?? []],
+    };
+
+    private static VvActivity A(int id, string name, string desc, string expected, int[] methods, string owner, string tags, params (int Req, VvResult Result, DateTime? When)[] checks) => new()
+    {
+        Id = id, Name = name, Description = desc, ExpectedResults = expected, MethodIds = [.. methods], Owner = owner, Tags = tags,
+        Checks = checks.Select(c => new VvCheck { RequirementId = c.Req, Result = c.Result, Date = c.When }).ToList(),
+    };
+
     public static DemoSet Build()
     {
         var t = DateTime.Today;
@@ -97,14 +110,69 @@ public static class DemoData
                 new() { Date = t.AddMonths(-2), Title = "Rev A bring-up", Tags = "rev A, test", Body = "Image OK. Link drops above 70 °C in the oven: serializer runs hot. Need a bigger thermal pad and copper pour in Rev B." },
                 new() { Date = t.AddDays(-9), Title = "Housing seal", Tags = "mechanical", Body = "Two-part housing with an O-ring. Ask the enclosure shop about IP67 test cost." },
             ],
+            ReqNodes =
+            [
+                new() { Id = 1, Name = "0 Customer Requirements", IsFolder = true, Sort = 0 },
+                new() { Id = 2, ParentId = 1, Name = "Customer_Requirements", Prefix = "CUS", Sort = 0 },
+                new() { Id = 3, Name = "1 System Requirements", IsFolder = true, Sort = 1 },
+                new() { Id = 4, ParentId = 3, Name = "Camera_System", Prefix = "SYS", Sort = 0 },
+                new() { Id = 5, Name = "2 Electronics Requirements", IsFolder = true, Sort = 2 },
+                new() { Id = 6, ParentId = 5, Name = "Camera_PCB", Prefix = "CAM", Sort = 0 },
+                new() { Id = 7, ParentId = 5, Name = "Power_and_Link", Prefix = "PWR", Sort = 1 },
+                new() { Id = 8, Name = "3 Firmware Requirements", IsFolder = true, Sort = 3 },
+                new() { Id = 9, ParentId = 8, Name = "Sensor_Firmware", Prefix = "FW", Sort = 0 },
+                new() { Id = 10, Name = "9 Company Standards", IsFolder = true, Sort = 9 },
+                new() { Id = 11, ParentId = 10, Name = "Electronics_Standards", Prefix = "CES", Sort = 0 },
+            ],
+            VvMethods = Reqs.DefaultMethods(),
             Requirements =
             [
-                new() { Category = "Power", Text = "Runs from vehicle supply over the coax", Target = "9–16 V", Verified = true, VerifiedBy = "Rev A bench test" },
-                new() { Category = "Environment", Text = "Operating temperature", Target = "−40 to 85 °C", Verified = false },
-                new() { Category = "Video", Text = "Resolution and frame rate", Target = "1920 × 1080 at 30 fps", Verified = true, VerifiedBy = "Rev A bench test" },
-                new() { Category = "Video", Text = "Cable length to display", Target = "Up to 15 m coax", Verified = false },
-                new() { Category = "Environment", Text = "Dust and water sealing", Target = "IP67", Verified = false },
-                new() { Category = "EMC", Text = "ESD on connector", Target = "±8 kV contact", Verified = false },
+                R(1, "CUS-001", 2, "Customer", "The driver shall see a clear image behind the vehicle, day and night.", "", "Must", [], [6]),
+                R(2, "CUS-002", 2, "Customer", "The camera shall survive car washes, rain and road salt for the life of the vehicle.", "", "Must", [], [6]),
+                R(3, "CUS-003", 2, "Customer", "The camera shall connect to the dash display with a single cable.", "", "Must", [], [6], scraps: [2]),
+                R(4, "SYS-001", 4, "Power", "The camera shall operate from vehicle supply between 9 V and 16 V.", "9–16 V", "Must", [3], [2]),
+                R(5, "SYS-002", 4, "Environment", "The camera shall operate from −40 °C to 85 °C ambient.", "−40 to 85 °C", "Must", [2], [2, 4]),
+                R(6, "SYS-003", 4, "Video", "The camera shall output 1920 × 1080 video at 30 fps.", "1080p30", "Must", [1], [2, 3]),
+                R(7, "SYS-004", 4, "Environment", "The camera housing shall be sealed to IP67.", "IP67", "Must", [2], [2]),
+                R(8, "SYS-005", 4, "Video", "The video link shall work over up to 15 m of coax.", "15 m", "Should", [3], [2]),
+                R(9, "CAM-001", 6, "Sensor", "The image sensor shall support HDR to handle headlight glare.", "HDR", "Must", [6, 1], [1, 2], "Camera PCB", [new() { Kind = RefKind.BomLine, TargetId = 1, Label = "U1 image sensor" }], scraps: [1]),
+                R(10, "CAM-002", 6, "Thermal", "The serializer shall stay below 105 °C junction temperature at 85 °C ambient.", "< 105 °C", "Must", [5], [4, 2], "Camera PCB", [new() { Kind = RefKind.BomLine, TargetId = 2, Label = "U2 serializer" }], scraps: [3, 4]),
+                R(11, "PWR-001", 7, "Power", "The board shall take its power over the coax through 10 µH inductors.", "10 µH", "Must", [3, 4], [1], "Camera PCB", [new() { Kind = RefKind.BomLine, TargetId = 7, Label = "L1, L2 inductors" }], scraps: [2]),
+                R(12, "PWR-002", 7, "EMC", "The coax line shall have ESD protection rated ±8 kV contact.", "±8 kV", "Must", [2, 14], [1, 2], "Camera PCB", [new() { Kind = RefKind.BomLine, TargetId = 9, Label = "D1 ESD diode" }]),
+                R(13, "FW-001", 9, "Firmware", "The firmware shall load the HDR tuning settings within 500 ms of power-up.", "500 ms", "Should", [9], [3], "Sensor firmware"),
+                R(14, "CES-001", 11, "EMC", "All exposed connectors shall withstand ±8 kV contact ESD without damage.", "±8 kV", "Must", [], [2]),
+            ],
+            VvActivities =
+            [
+                A(1, "Rev A bench test", "Power, image and link checks on Build 1 boards.", "All measurements in range, captured in the test report.", [2], "Brad Rogers", "rev A",
+                    (4, VvResult.Passed, t.AddMonths(-3)), (6, VvResult.Passed, t.AddMonths(-3)), (9, VvResult.Passed, t.AddMonths(-3))),
+                A(2, "Rev B oven test", "Run the camera from −40 to 85 °C and watch for link drops.", "No link drops; image stable across the range.", [2], "Brad Rogers", "rev B, planned",
+                    (5, VvResult.NotRun, null), (10, VvResult.NotRun, null)),
+                A(3, "Thermal simulation", "Board-level thermal model with the larger pad and extra copper.", "Serializer junction below 105 °C at 85 °C ambient.", [4], "Brad Rogers", "rev B",
+                    (10, VvResult.Passed, t.AddDays(-30))),
+                A(4, "Rev B design review", "Peer review of the Rev B schematic and layout.", "Action items closed; ready for fabrication.", [1], "Brad Rogers", "for review",
+                    (9, VvResult.Passed, t.AddDays(-12)), (11, VvResult.Passed, t.AddDays(-12)), (12, VvResult.NotRun, null)),
+                A(5, "Link-length test", "Video over 5, 10 and 15 m of coax.", "Clean image at every length.", [2], "Brad Rogers", "planned",
+                    (8, VvResult.NotRun, null)),
+                A(6, "IP67 seal test", "Dust and immersion test of the sealed housing.", "No ingress; camera works after the test.", [2], "Enclosure shop", "planned",
+                    (7, VvResult.NotRun, null)),
+                A(7, "Rev A ESD gun test", "Contact discharge on the coax connector.", "No damage, no reset at ±8 kV.", [2], "Brad Rogers", "rev A",
+                    (12, VvResult.Failed, t.AddMonths(-3)), (14, VvResult.Failed, t.AddMonths(-3))),
+                A(8, "Firmware start-up test", "Time from power-up to tuned HDR image.", "Under 500 ms every time across 20 power cycles.", [3], "Brad Rogers", "",
+                    (13, VvResult.Passed, t.AddDays(-20))),
+                A(9, "Customer validation drive", "Night and day drives with the display in a test vehicle.", "Drivers rate the image clear.", [6], "Brad Rogers", "planned",
+                    (1, VvResult.NotRun, null), (2, VvResult.NotRun, null), (3, VvResult.NotRun, null)),
+            ],
+            Scraps =
+            [
+                new() { Id = 1, Date = t.AddDays(-20), Text = "Priya: HDR is a must; headlights behind the car wash out a non-HDR sensor.", Source = "Call with Priya Raman", Tags = "sensor" },
+                new() { Id = 2, Date = t.AddMonths(-5), Text = "Keep the harness to one cable: video and power on the same coax.", Source = "Research note: Video link over coax", Tags = "link, power" },
+                new() { Id = 3, Date = t.AddMonths(-2), Text = "Rev A link dropped above 70 °C in the oven.", Source = "Rev A bring-up", Tags = "thermal" },
+                new() { Id = 4, Date = t.AddDays(-6), Text = "Elena: serializer runs hot; larger thermal pad and more copper should fix it.", Source = "Meeting with Elena Ortiz", Tags = "thermal" },
+                new() { Id = 5, Date = t.AddDays(-9), Text = "Enclosure shop can run the IP67 test once the Rev B housings are in.", Source = "Email from the enclosure shop", Tags = "mechanical" },
+                new() { Id = 6, Date = t.AddDays(-4), Text = "Customer wants the picture on screen within 2 s of shifting into reverse.", Source = "Customer call", Tags = "timing" },
+                new() { Id = 7, Date = t.AddDays(-3), Text = "Sensor start-up plus link lock takes about 600 ms on Rev A.", Source = "Bench measurement", Tags = "timing" },
+                new() { Id = 8, Date = t.AddDays(-1), Text = "Display needs a valid frame before it switches to the camera input.", Source = "Display datasheet", Tags = "timing" },
             ],
             Bom =
             [
@@ -149,6 +217,7 @@ public static class DemoData
             L("C1–C22", 8, 22), L("LENS1", 10), L("PCB", 11),
         ];
         foreach (var r in cameraRevA.Requirements) { r.Verified = false; r.VerifiedBy = ""; }
+        cameraRevA.VvActivities = [];
 
         var logger = new Design
         {
@@ -193,7 +262,7 @@ public static class DemoData
         };
 
         var designs = new List<Design> { camera, logger, probe, display };
-        foreach (var d in designs) Ids.FillAll(d);
+        foreach (var d in designs) { Ids.FillAll(d); Reqs.Ensure(d); }
         foreach (var d in new[] { cameraRevA, probeRevC }) Ids.FillAll(d);
 
         static string Text(string name, string what) => $"Demo placeholder for {name}.\n{what}\nReplace it by checking out the file and checking in the real one.\n";

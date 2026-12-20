@@ -1,0 +1,25 @@
+@* Requirement text with its numbers and units picked out in blue, the way requirement tools show measurable values.
+   Built as one string so no stray spaces appear between the pieces. *@
+@((MarkupString)Html)
+
+@code {
+    [Parameter] public string? Text { get; set; }
+
+    private string Html
+    {
+        get
+        {
+            var s = Text ?? "";
+            var sb = new System.Text.StringBuilder();
+            var at = 0;
+            foreach (System.Text.RegularExpressions.Match m in Reqs.Values.Matches(s))
+            {
+                if (m.Index > at) sb.Append(System.Net.WebUtility.HtmlEncode(s[at..m.Index]));
+                sb.Append("<span class=\"rq-val\">").Append(System.Net.WebUtility.HtmlEncode(m.Value)).Append("</span>");
+                at = m.Index + m.Length;
+            }
+            if (at < s.Length) sb.Append(System.Net.WebUtility.HtmlEncode(s[at..]));
+            return sb.ToString();
+        }
+    }
+}

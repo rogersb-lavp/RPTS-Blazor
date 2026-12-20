@@ -33,9 +33,14 @@ public static class Releasing
             Name = d.Name,
             Stage = d.Stage,
             Bom = Bom.Snapshot(d, parts, suppliers),
-            Requirements = d.Requirements.Select(r => new Requirement
+            // Frozen with the status V&V showed at release time, so "Verified" in a release means verified then.
+            Requirements = d.Requirements.Select(r =>
             {
-                Id = r.Id, Category = r.Category, Text = r.Text, Target = r.Target, Verified = r.Verified, VerifiedBy = r.VerifiedBy,
+                var copy = System.Text.Json.JsonSerializer.Deserialize<Requirement>(System.Text.Json.JsonSerializer.Serialize(r))!;
+                var st = Reqs.Status(d, r);
+                copy.Verified = st.Verified;
+                copy.VerifiedBy = st.Label;
+                return copy;
             }).ToList(),
             Files = files.Where(f => f.Revision.Equals(d.Revision, StringComparison.OrdinalIgnoreCase) && f.Latest is not null)
                 .Select(f => new SnapFile(f.Id, f.Kind, f.Name, f.Latest!.Number, f.Latest.FileName, f.Latest.Size)).ToList(),

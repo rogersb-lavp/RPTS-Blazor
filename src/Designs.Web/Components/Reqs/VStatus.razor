@@ -1,0 +1,6 @@
+@* Verification status chip: "Verified 1/1", "Not verified 0/2", "Failed 0/1". *@
+<span class="rq-status @S.Css" title="@Title">@S.Label</span>
+@code {
+    [Parameter, EditorRequired] public ReqStatus S { get; set; } = default!;
+    private string Title => S.Linked == 0 ? "No V&V activity covers this yet" : $"{S.Passed} passed, {S.Failed} failed, {S.Linked - S.Passed - S.Failed} not run";
+}

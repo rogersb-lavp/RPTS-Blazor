@@ -57,9 +57,42 @@ public static class DesignsStorage
         await using (var db = await f.CreateDbContextAsync(ct))
         {
             await db.Database.EnsureCreatedAsync(ct);
+            await AddMissingColumnsAsync(db, ct);
             if (!o.SeedDemo || await db.Designs.AnyAsync(ct) || await db.Parts.AnyAsync(ct)) return;
         }
         await SeedAsync(sp, ct);
+    }
+
+    /// <summary>
+    /// Adds JSON columns that newer versions of the app expect to an older database, filled with an empty list,
+    /// so a database made before the requirements area keeps working.
+    /// </summary>
+    private static async Task AddMissingColumnsAsync(DesignsDbContext db, CancellationToken ct)
+    {
+        string[] designColumns = ["ReqNodes", "VvMethods", "VvActivities", "Scraps"];
+        var sqlServer = db.Database.ProviderName?.Contains("SqlServer") == true;
+        var conn = db.Database.GetDbConnection();
+        await db.Database.OpenConnectionAsync(ct);
+        try
+        {
+            var have = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            await using (var cmd = conn.CreateCommand())
+            {
+                cmd.CommandText = sqlServer
+                    ? "SELECT name FROM sys.columns WHERE object_id = OBJECT_ID('Designs')"
+                    : "SELECT name FROM pragma_table_info('Designs')";
+                await using var rd = await cmd.ExecuteReaderAsync(ct);
+                while (await rd.ReadAsync(ct)) have.Add(rd.GetString(0));
+            }
+            foreach (var col in designColumns.Where(c => !have.Contains(c)))
+            {
+                var sql = sqlServer
+                    ? $"ALTER TABLE [Designs] ADD [{col}] nvarchar(max) NOT NULL DEFAULT N'[]'"
+                    : $"ALTER TABLE \"Designs\" ADD COLUMN \"{col}\" TEXT NOT NULL DEFAULT '[]'";
+                await db.Database.ExecuteSqlRawAsync(sql, ct);
+            }
+        }
+        finally { await db.Database.CloseConnectionAsync(); }
     }
 
     private static async Task SeedAsync(IServiceProvider sp, CancellationToken ct)

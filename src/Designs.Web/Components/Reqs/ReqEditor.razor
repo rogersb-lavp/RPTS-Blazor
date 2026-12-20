@@ -1,0 +1,262 @@
+@* The drawer for one requirement: its words, where it comes from, how it will be verified, and where the design meets it. *@
+<aside class="rq-drawer" role="dialog" aria-label="Requirement @R.Identifier">
+    <div class="rq-drawer-head">
+        <div>
+            <div class="muted" style="font-size:12px;font-weight:700">@(IsNew ? "New requirement" : DocName(R.DocId))</div>
+            <h2>@R.Identifier</h2>
+        </div>
+        <button class="btn ghost icon" aria-label="Close" @onclick="Close"><Icon Name="x" /></button>
+    </div>
+
+    <div class="rq-drawer-body">
+        <div class="form-grid">
+            <div class="field"><label>Identifier</label><input class="input mono" @bind="R.Identifier" @bind:after="Changed" /></div>
+            <div class="field">
+                <label>Document</label>
+                <select class="input" value="@R.DocId" @onchange="MoveDoc">
+                    @foreach (var d in Reqs.Docs(Design))
+                    {
+                        <option value="@d.Id">@d.Name (@d.Prefix)</option>
+                    }
+                </select>
+            </div>
+            <div class="field wide">
+                <label>Requirement</label>
+                <textarea class="input" rows="4" @bind="R.Text" @bind:event="oninput" @bind:after="Changed" placeholder="The … shall …"></textarea>
+                @if (!string.IsNullOrWhiteSpace(R.Text) && !R.Text.Contains("shall", StringComparison.OrdinalIgnoreCase))
+                {
+                    <span class="hint">Tip: write it as one "shall" statement, with a number you can test.</span>
+                }
+                @if (!string.IsNullOrWhiteSpace(R.Text))
+                {
+                    <div class="rq-preview"><ReqText Text="@R.Text" /></div>
+                }
+            </div>
+            <div class="field"><label>Target</label><input class="input" @bind="R.Target" @bind:after="Changed" placeholder="e.g. 9–16 V" /></div>
+            <div class="field">
+                <label>Priority</label>
+                <select class="input" @bind="R.Priority" @bind:after="Changed">
+                    @foreach (var p in new[] { "Must", "Should", "Could" })
+                    {
+                        <option value="@p">@p</option>
+                    }
+                </select>
+            </div>
+            <div class="field"><label>Category</label><input class="input" @bind="R.Category" @bind:after="Changed" /></div>
+            <div class="field"><label>Applies to</label><input class="input" @bind="R.Blocks" @bind:after="Changed" placeholder="e.g. Camera PCB" /></div>
+            <div class="field wide"><label>Rationale</label><textarea class="input" rows="2" @bind="R.Rationale" @bind:after="Changed" placeholder="Why it's needed"></textarea></div>
+        </div>
+
+        @if (Sources.Count > 0)
+        {
+            <h3 class="sub-h">Pieced together from</h3>
+            <ul class="rq-scrap-list">
+                @foreach (var s in Sources)
+                {
+                    <li>
+                        <div>@s.Text</div>
+                        <div class="muted">@($"{s.Source}, {s.Date:MMM d}")</div>
+                        <button class="cell-link" style="margin:0" @onclick="() => { R.ScrapIds.Remove(s.Id); Changed(); }">Unlink</button>
+                    </li>
+                }
+            </ul>
+        }
+
+        <h3 class="sub-h">Comes from <span class="muted" style="text-transform:none;letter-spacing:0;font-weight:600">(parent requirements)</span></h3>
+        @foreach (var p in Design.Requirements.Where(x => R.ParentIds.Contains(x.Id)))
+        {
+            <div class="rq-chip"><b>@p.Identifier</b> @Short(p.Text) <button aria-label="Remove @p.Identifier" @onclick="() => { R.ParentIds.Remove(p.Id); Changed(); }">×</button></div>
+        }
+        <div class="input-wrap" style="margin-top:6px">
+            <span class="prefix"><Icon Name="search" Size="15" /></span>
+            <input class="input" placeholder="Find a requirement to link as a parent" @bind="ParentQ" @bind:event="oninput" />
+        </div>
+        @if (ParentQ.Trim().Length > 0)
+        {
+            <ul class="rq-pick">
+                @foreach (var x in Design.Requirements.Where(x => x.Id != R.Id && !R.ParentIds.Contains(x.Id) && !IsBelow(x.Id)
+                         && (x.Identifier.Contains(ParentQ.Trim(), StringComparison.OrdinalIgnoreCase) || x.Text.Contains(ParentQ.Trim(), StringComparison.OrdinalIgnoreCase))).Take(8))
+                {
+                    <li><button @onclick="() => PickParent(x)"><b>@x.Identifier</b> @Short(x.Text)</button></li>
+                }
+            </ul>
+        }
+        @{ var kids = Reqs.Children(Design, R.Id); }
+        @if (kids.Count > 0)
+        {
+            <div class="muted" style="font-size:13px;margin-top:8px">Drives: @string.Join(", ", kids.Select(k => k.Identifier))</div>
+        }
+
+        <h3 class="sub-h">How it will be verified</h3>
+        <div class="rq-methods">
+            @foreach (var m in Design.VvMethods)
+            {
+                <label class="check"><input type="checkbox" checked="@R.MethodIds.Contains(m.Id)" @onchange="e => ToggleMethod(m.Id, (bool)e.Value!)" /> @m.Name</label>
+            }
+        </div>
+        @{
+            var acts = Design.VvActivities.Where(a => a.Checks.Any(c => c.RequirementId == R.Id)).ToList();
+            var st = Reqs.Status(Design, R);
+        }
+        <div style="margin:10px 0 6px"><VStatus S="st" /></div>
+        @if (acts.Count > 0)
+        {
+            <ul class="mini-list">
+                @foreach (var a in acts)
+                {
+                    var c = a.Checks.First(x => x.RequirementId == R.Id);
+                    <li class="rq-act-line">
+                        <ResultDot R="c.Result" /> <b>@a.Name</b>
+                        <select class="input cell" style="width:auto;margin-left:auto" value="@c.Result" @onchange="e => SetResult(c, e.Value?.ToString())">
+                            @foreach (var v in Enum.GetValues<VvResult>())
+                            {
+                                <option value="@v">@(v == VvResult.NotRun ? "Not run" : v.ToString())</option>
+                            }
+                        </select>
+                    </li>
+                }
+            </ul>
+        }
+        else
+        {
+            <label class="check"><input type="checkbox" @bind="R.Verified" @bind:after="Changed" /> Verified by hand (no V&amp;V activity yet)</label>
+        }
+        @if (Design.VvActivities.Any(a => a.Checks.All(c => c.RequirementId != R.Id)))
+        {
+            <div style="display:flex;gap:8px;margin-top:8px">
+                <select class="input" @bind="AddActivityId">
+                    <option value="0">Add to an activity…</option>
+                    @foreach (var a in Design.VvActivities.Where(a => a.Checks.All(c => c.RequirementId != R.Id)))
+                    {
+                        <option value="@a.Id">@a.Name</option>
+                    }
+                </select>
+                <button class="btn sm" disabled="@(AddActivityId == 0)" @onclick="AddToActivity">Add</button>
+            </div>
+        }
+
+        <h3 class="sub-h">Where the design meets it</h3>
+        @foreach (var d in R.DesignRefs.ToList())
+        {
+            <div class="rq-chip">@d.Kind: <b>@d.Label</b> <button aria-label="Remove" @onclick="() => { R.DesignRefs.Remove(d); Changed(); }">×</button></div>
+        }
+        <div style="display:flex;gap:8px;margin-top:6px;flex-wrap:wrap">
+            <select class="input" style="flex:1;min-width:200px" @bind="RefPick">
+                <option value="">Link a BOM line, file or part…</option>
+                <optgroup label="BOM lines">
+                    @foreach (var b in Bom.Rows(Design, Parts))
+                    {
+                        <option value="@($"b{b.Line.Id}")">@($"{b.Line.RefDes}: {b.Description}")</option>
+                    }
+                </optgroup>
+                <optgroup label="Files">
+                    @foreach (var f in Files)
+                    {
+                        <option value="@($"f{f.Id}")">@($"Rev {f.Revision}: {f.Name}")</option>
+                    }
+                </optgroup>
+            </select>
+            <button class="btn sm" disabled="@(RefPick.Length == 0)" @onclick="AddRef">Link</button>
+        </div>
+    </div>
+
+    <div class="rq-drawer-foot">
+        <button class="btn danger" @onclick="() => OnDelete.InvokeAsync(R)"><Icon Name="trash" Size="15" /> Delete</button>
+        <span class="muted" style="margin-left:auto;font-size:12.5px">Changes need Save</span>
+        <button class="btn primary" @onclick="Close">Done</button>
+    </div>
+</aside>
+
+@code {
+    [Parameter, EditorRequired] public Design Design { get; set; } = default!;
+    [Parameter, EditorRequired] public Requirement R { get; set; } = default!;
+    [Parameter] public IReadOnlyDictionary<int, Part> Parts { get; set; } = new Dictionary<int, Part>();
+    [Parameter] public List<DesignFile> Files { get; set; } = [];
+    [Parameter] public bool IsNew { get; set; }
+    [Parameter] public EventCallback OnChanged { get; set; }
+    [Parameter] public EventCallback OnClose { get; set; }
+    [Parameter] public EventCallback<Requirement> OnDelete { get; set; }
+
+    private string ParentQ = "", RefPick = "";
+    private int AddActivityId;
+
+    private List<Scrap> Sources => Design.Scraps.Where(s => R.ScrapIds.Contains(s.Id)).ToList();
+
+    private Task Changed() => OnChanged.InvokeAsync();
+    private Task Close() => OnClose.InvokeAsync();
+
+    private string DocName(int? id) => Design.ReqNodes.FirstOrDefault(n => n.Id == id)?.Name ?? "";
+    private static string Short(string t) => t.Length <= 70 ? t : t[..67] + "…";
+
+    /// <summary>True when <paramref name="id"/> is this requirement or derived from it (it can't also be its parent).</summary>
+    private bool IsBelow(int id)
+    {
+        var seen = new HashSet<int>();
+        var stack = new Stack<int>([R.Id]);
+        while (stack.Count > 0)
+        {
+            var cur = stack.Pop();
+            if (!seen.Add(cur)) continue;
+            foreach (var k in Reqs.Children(Design, cur)) { if (k.Id == id) return true; stack.Push(k.Id); }
+        }
+        return false;
+    }
+
+    private async Task MoveDoc(ChangeEventArgs e)
+    {
+        if (!int.TryParse(e.Value?.ToString(), out var doc) || doc == R.DocId) return;
+        var oldPrefix = Design.ReqNodes.FirstOrDefault(n => n.Id == R.DocId)?.Prefix;
+        R.DocId = doc;
+        // Renumber into the new document when it still carries the old document's prefix.
+        if (oldPrefix is { Length: > 0 } && R.Identifier.StartsWith(oldPrefix + "-", StringComparison.OrdinalIgnoreCase))
+        {
+            R.Identifier = "";
+            R.Identifier = Reqs.NextIdentifier(Design, doc);
+        }
+        await Changed();
+    }
+
+    private async Task PickParent(Requirement x)
+    {
+        R.ParentIds.Add(x.Id);
+        ParentQ = string.Empty;
+        await Changed();
+    }
+
+    private async Task ToggleMethod(int id, bool on)
+    {
+        if (on) { if (!R.MethodIds.Contains(id)) R.MethodIds.Add(id); }
+        else R.MethodIds.Remove(id);
+        await Changed();
+    }
+
+    private async Task SetResult(VvCheck c, string? v)
+    {
+        if (Enum.TryParse<VvResult>(v, out var r)) { c.Result = r; c.Date = r == VvResult.NotRun ? null : DateTime.Today; }
+        await Changed();
+    }
+
+    private async Task AddToActivity()
+    {
+        var a = Design.VvActivities.FirstOrDefault(x => x.Id == AddActivityId);
+        if (a is not null) a.Checks.Add(new VvCheck { RequirementId = R.Id, Result = VvResult.NotRun });
+        AddActivityId = 0;
+        await Changed();
+    }
+
+    private async Task AddRef()
+    {
+        if (RefPick.Length < 2 || !int.TryParse(RefPick[1..], out var id)) return;
+        if (RefPick[0] == 'b' && Design.Bom.FirstOrDefault(b => b.Id == id) is { } line)
+        {
+            var row = Bom.Rows(Design, Parts).First(r => r.Line.Id == id);
+            R.DesignRefs.Add(new DesignRef { Kind = RefKind.BomLine, TargetId = id, Label = $"{line.RefDes} {row.Description}".Trim() });
+        }
+        else if (RefPick[0] == 'f' && Files.FirstOrDefault(f => f.Id == id) is { } file)
+        {
+            R.DesignRefs.Add(new DesignRef { Kind = RefKind.File, TargetId = id, Label = $"{file.Name} (Rev {file.Revision})" });
+        }
+        RefPick = "";
+        await Changed();
+    }
+}
