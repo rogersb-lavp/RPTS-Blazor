@@ -49,6 +49,9 @@
             <button class="cell-link" @onclick="AddFolder">+ Folder</button>
             <button class="cell-link" @onclick="AddDoc">+ Document</button>
         </div>
+        <div class="rq-tree-add" style="padding-top:2px">
+            <button class="cell-link" @onclick="@(() => Select("templates"))">+ Folders from a template</button>
+        </div>
 
         <div class="rq-node root static"><Icon Name="beaker" Size="15" /> Verification &amp; Validation</div>
         <button class="rq-node l1 @(Sel == "methods" ? "on" : "")" @onclick="@(() => Select("methods"))"><Icon Name="check" Size="14" /> V&amp;V Methods <span class="rq-count">@D.VvMethods.Count</span></button>
@@ -70,6 +73,36 @@
             <h2 class="rq-h">Activities</h2>
             <ActivitiesView Design="D" OnOpen="OpenActivity" OnOpenReq="OpenReq" OnCreate="CreatedActivity" />
         }
+        else if (Sel is "templates")
+        {
+            <h2 class="rq-h">Set up folders for this kind of design</h2>
+            <p class="muted" style="margin:-4px 0 16px;max-width:75ch">Requirements are filed by level: what the customer asked for, what the whole system must do,
+                then one document for each part of the design, with company standards last. Pick the layout closest to @D.Number;
+                you can rename, add or delete folders afterwards. Existing requirements stay where they are.</p>
+            <div class="rq-templates">
+                @foreach (var t in ReqTemplates.All)
+                {
+                    <div class="rq-template">
+                        <h3>@t.Name</h3>
+                        <p class="muted">@t.Blurb</p>
+                        <ul>
+                            @foreach (var f in t.Folders)
+                            {
+                                <li><span class="rq-folder"></span> @f.Name
+                                    <ul>
+                                        @foreach (var doc in f.Docs)
+                                        {
+                                            <li>@doc.Doc <span class="muted mono">@doc.Prefix</span></li>
+                                        }
+                                    </ul>
+                                </li>
+                            }
+                        </ul>
+                        <button class="btn primary sm" @onclick="() => UseTemplate(t)">Use this layout</button>
+                    </div>
+                }
+            </div>
+        }
         else if (Sel is "scraps")
         {
             <h2 class="rq-h">Scraps <span class="muted" style="font-size:15px;font-weight:600">notes to piece into requirements</span></h2>
@@ -86,6 +119,13 @@
                     }
                 </div>
             </div>
+            @if (ReqTemplates.IsBare(D))
+            {
+                <div class="rq-hint">
+                    <div><b>Only one general folder so far.</b> Set up folders for the kind of design this is (circuit board, complete module, power supply or firmware) so each requirement has its place.</div>
+                    <button class="btn sm" @onclick="@(() => Select("templates"))">Choose a layout</button>
+                </div>
+            }
             @switch (View)
             {
                 case "Table":
@@ -181,7 +221,7 @@
 
     private ReqNode? SelNode => Sel.StartsWith("node:") && int.TryParse(Sel[5..], out var id) ? D?.ReqNodes.FirstOrDefault(n => n.Id == id) : null;
     private ReqNode? SelDoc => SelNode is { IsFolder: false } n ? n : null;
-    private string SelTitle => Sel switch { "all" => "All requirements", "methods" => "V&V Methods", "activities" => "Activities", "scraps" => "Scraps", _ => SelNode?.Name ?? "" };
+    private string SelTitle => Sel switch { "all" => "All requirements", "methods" => "V&V Methods", "activities" => "Activities", "scraps" => "Scraps", "templates" => "Folder layout", _ => SelNode?.Name ?? "" };
     private int LooseScraps => D?.Scraps.Count(s => !s.Archived && D.Requirements.All(r => !r.ScrapIds.Contains(s.Id))) ?? 0;
 
     private List<Requirement> ScopeReqs
@@ -321,6 +361,17 @@
         Sel = "all";
         View = "Table";
         Touch();
+    }
+
+    private void UseTemplate(ReqTemplate t)
+    {
+        var added = ReqTemplates.Apply(D!, t);
+        Collapsed.Clear();
+        Sel = "all";
+        View = "Table";
+        if (added == 0) { Toasts.Show("Those folders are already here."); return; }
+        Touch();
+        Toasts.Show($"Added the {t.Name.ToLowerInvariant()} folders. Save to keep them.");
     }
 
     // ---- requirements

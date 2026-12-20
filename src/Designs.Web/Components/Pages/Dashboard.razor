@@ -136,7 +136,7 @@
                                 <a href="/designs/@f.D.Id?tab=talk">@f.D.Number</a>
                                 @if (f.C.FollowUp.Value < Today)
                                 {
-                                    <span class="tag warn">Overdue</span>
+                                    <span class="tag warn" style="margin-left:8px">Overdue</span>
                                 }
                                 <div>@f.C.With@(SupplierName(f.C.SupplierId) is { } n ? $", {n}" : ""): @f.C.Summary</div>
                             </div>
