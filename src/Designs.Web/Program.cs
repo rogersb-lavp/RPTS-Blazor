@@ -19,6 +19,7 @@ var storage = builder.Configuration.GetSection("Designs").Get<DesignsStorageOpti
 builder.Services.AddDesignsStorage(storage, builder.Environment.ContentRootPath);
 builder.Services.AddScoped<ISearchProvider, DesignSearch>();
 builder.Services.AddScoped<Who>();
+builder.Services.AddScoped<DesignImporter>();
 
 // The shared shell from the Tracker Kit.
 builder.Services.AddTrackerKit(o =>

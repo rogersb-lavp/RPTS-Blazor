@@ -1,0 +1,144 @@
+@page "/designs/import"
+@inject DesignImporter Importer
+@inject Who Who
+@inject NavigationManager Nav
+@inject Toasts Toasts
+
+<PageTitle>Import design · Design Tracker</PageTitle>
+
+<div class="crumbs"><a href="/designs">Designs</a> / Import</div>
+<div class="page-head">
+    <div class="titles">
+        <h1>Import a design</h1>
+        <p>Upload a design package (.zip). You'll see everything it holds before anything is saved.</p>
+    </div>
+</div>
+
+@if (P is null)
+{
+    <section class="panel" style="max-width:720px">
+        <div class="panel-body">
+            <label class="btn primary" style="cursor:pointer">
+                <Icon Name="upload" /> Choose a package
+                <InputFile OnChange="Pick" accept=".zip" style="display:none" />
+            </label>
+            @if (Busy)
+            {
+                <p class="muted" style="margin-top:12px">Reading the package…</p>
+            }
+            @if (Error is not null)
+            {
+                <p class="bad-text" style="margin-top:12px">@Error</p>
+            }
+            <p class="muted" style="margin:14px 0 0">A package holds design.json (the design, its requirements, tests, notes, tasks, BOM and parts)
+                and the files that go in its vault. Up to @(DesignImporter.MaxPackageBytes / 1024 / 1024) MB.</p>
+        </div>
+    </section>
+}
+else
+{
+    var d = P.Package.Design;
+    <section class="panel" style="margin-bottom:16px">
+        <div class="panel-head"><h2>@($"{(P.NumberTaken ? "(new number)" : d.Number)} {d.Name}")</h2><span class="aside">@P.Package.Source</span></div>
+        <div class="panel-body">
+            <p style="margin-top:0;white-space:pre-wrap">@d.Summary</p>
+            @if (P.NumberTaken)
+            {
+                <p class="bad-text">@($"The number {P.Number} is already used, so the design will get the next free number.")</p>
+            }
+            <table class="data" style="max-width:640px">
+                <tbody>
+                    <tr><td>Stage, revision, owner</td><td>@($"{d.Stage}, Rev {d.Revision}, {d.Owner}")</td></tr>
+                    <tr><td>Requirements</td><td>@($"{d.Requirements.Count} in {d.ReqNodes.Count(n => !n.IsFolder)} documents")</td></tr>
+                    <tr><td>V&amp;V activities</td><td>@($"{d.VvActivities.Count}, with {d.VvActivities.Sum(a => a.Checks.Count)} results")</td></tr>
+                    <tr><td>Research notes</td><td>@d.Notes.Count</td></tr>
+                    <tr><td>Tasks</td><td>@d.Tasks.Count</td></tr>
+                    <tr><td>BOM lines</td><td>@d.Bom.Count</td></tr>
+                    <tr><td>Parts</td><td>@($"{P.PartMatches.Count(m => m.Existing is null)} new, {P.PartMatches.Count(m => m.Existing is not null)} already in the library")</td></tr>
+                    <tr><td>Files for the vault</td><td>@($"{P.Package.Files.Count} ({P.FileBytes / 1024.0:0} KB)")</td></tr>
+                </tbody>
+            </table>
+        </div>
+    </section>
+
+    @if (P.PartMatches.Count > 0)
+    {
+        <section class="panel" style="margin-bottom:16px">
+            <div class="panel-head"><h2>Parts</h2></div>
+            <div class="panel-body">
+                <table class="data">
+                    <thead><tr><th>Part</th><th>Category</th><th>Will</th></tr></thead>
+                    <tbody>
+                        @foreach (var (inc, ex) in P.PartMatches)
+                        {
+                            <tr><td>@inc.Description</td><td>@inc.Category</td><td>@(ex is null ? "Be added to the library" : $"Use {ex.Number}, already in the library")</td></tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </section>
+    }
+
+    @if (P.Package.CheckList.Count > 0 || P.Problems.Count > 0)
+    {
+        <section class="panel" style="margin-bottom:16px">
+            <div class="panel-head"><h2>Please check</h2></div>
+            <div class="panel-body">
+                <ul style="margin:0;padding-left:20px">
+                    @foreach (var c in P.Problems.Concat(P.Package.CheckList))
+                    {
+                        <li style="margin-bottom:6px">@c</li>
+                    }
+                </ul>
+            </div>
+        </section>
+    }
+
+    <div style="display:flex;gap:10px">
+        <button class="btn primary" disabled="@Busy" @onclick="Import">@(Busy ? "Importing…" : "Import this design")</button>
+        <button class="btn" disabled="@Busy" @onclick="() => { P = null; Error = null; }">Choose another</button>
+    </div>
+}
+
+@code {
+    private ImportPreview? P;
+    private bool Busy;
+    private string? Error;
+
+    private async Task Pick(InputFileChangeEventArgs e)
+    {
+        Error = null;
+        Busy = true;
+        try
+        {
+            await using var s = e.File.OpenReadStream(DesignImporter.MaxPackageBytes);
+            P = await Importer.PreviewAsync(s);
+        }
+        catch (IOException ex) when (ex.Message.Contains("exceeds", StringComparison.OrdinalIgnoreCase))
+        {
+            Error = "That file is too big for one package.";
+        }
+        catch (Exception ex) when (ex is InvalidDataException or System.Text.Json.JsonException)
+        {
+            Error = ex.Message;
+        }
+        finally { Busy = false; }
+    }
+
+    private async Task Import()
+    {
+        if (P is null) return;
+        Busy = true;
+        try
+        {
+            var id = await Importer.ImportAsync(P, await Who.NameAsync());
+            Toasts.Show("Design imported.");
+            Nav.NavigateTo($"/designs/{id}");
+        }
+        catch (Exception ex)
+        {
+            Error = ex.Message;
+            Busy = false;
+        }
+    }
+}
