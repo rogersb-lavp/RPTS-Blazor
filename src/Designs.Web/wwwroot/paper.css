@@ -5,15 +5,12 @@
    The left panel keeps the kit's own look and font. RPTS is unchanged.
    ===================================================================== */
 
-/* Atkinson Hyperlegible Next, OFL (see fonts/Atkinson-OFL.txt). */
-@font-face { font-family: "DTS Read"; font-style: normal; font-weight: 1 449;    font-display: swap; src: url("fonts/atkinson-400-normal.woff2") format("woff2"); }
-@font-face { font-family: "DTS Read"; font-style: normal; font-weight: 450 549;  font-display: swap; src: url("fonts/atkinson-500-normal.woff2") format("woff2"); }
-@font-face { font-family: "DTS Read"; font-style: normal; font-weight: 550 649;  font-display: swap; src: url("fonts/atkinson-600-normal.woff2") format("woff2"); }
-@font-face { font-family: "DTS Read"; font-style: normal; font-weight: 650 1000; font-display: swap; src: url("fonts/atkinson-700-normal.woff2") format("woff2"); }
-@font-face { font-family: "DTS Read"; font-style: italic; font-weight: 1 449;    font-display: swap; src: url("fonts/atkinson-400-italic.woff2") format("woff2"); }
-@font-face { font-family: "DTS Read"; font-style: italic; font-weight: 450 549;  font-display: swap; src: url("fonts/atkinson-500-italic.woff2") format("woff2"); }
-@font-face { font-family: "DTS Read"; font-style: italic; font-weight: 550 649;  font-display: swap; src: url("fonts/atkinson-600-italic.woff2") format("woff2"); }
-@font-face { font-family: "DTS Read"; font-style: italic; font-weight: 650 1000; font-display: swap; src: url("fonts/atkinson-700-italic.woff2") format("woff2"); }
+/* IBM Plex Sans Condensed, OFL (see fonts/Plex-OFL.txt): thin, tall and narrow, with IBM's full
+   hinting so letters snap to the pixel grid on Windows instead of smearing. Only regular and one
+   semibold for section names are loaded, so nothing can render heavy. */
+@font-face { font-family: "DTS Read"; font-style: normal; font-weight: 1 549;    font-display: swap; src: url("fonts/plex-cond-400.woff2") format("woff2"); }
+@font-face { font-family: "DTS Read"; font-style: normal; font-weight: 550 1000; font-display: swap; src: url("fonts/plex-cond-600.woff2") format("woff2"); }
+@font-face { font-family: "DTS Read"; font-style: italic; font-weight: 1 1000;   font-display: swap; src: url("fonts/plex-cond-400-italic.woff2") format("woff2"); }
 
 :root {
     --read: "DTS Read", "Segoe UI", system-ui, sans-serif;
@@ -23,9 +20,9 @@
     --line: #dedad2;
     --line-strong: #b8b3a8;
     /* high contrast: body text near black, secondary text still well past 7:1 on white */
-    --ink: #0b0f12;
-    --ink-2: #283036;
-    --ink-3: #3f474d;
+    --ink: #000000;
+    --ink-2: #1c1c1c;
+    --ink-3: #333333;
     --r-sm: 2px;
     --r-md: 2px;
     --r-lg: 2px;
@@ -51,20 +48,22 @@
 
 body { background: var(--concrete); }
 
-/* the right side: everything you read and work in */
+/* the right side: everything you read and work in. Plain black, regular weight. */
 .main, .toasts, .palette {
     --font: var(--read);
     font-family: var(--read);
-    font-size: 16px;
-    line-height: 1.55;
-    letter-spacing: 0.005em;
+    font-size: 17px;
+    line-height: 1.5;
+    letter-spacing: 0.01em;
+    font-weight: 400;
+    text-rendering: geometricPrecision;
     font-feature-settings: normal;
     font-variant-numeric: normal;
     color: var(--ink);
 }
 .main .num, .main td.right, .main .stat .v, .main .rq-count { font-variant-numeric: tabular-nums; }
-.main h1 { font-size: 30px; font-weight: 700; letter-spacing: -0.01em; }
-.main h2, .main h3 { font-weight: 700; letter-spacing: 0; }
+.main h1 { font-size: 32px; letter-spacing: 0; }
+.main h2, .main h3 { letter-spacing: 0; }
 .main .muted, .main small { color: var(--ink-3); }
 .main .crumbs, .main .crumbs a { color: var(--ink-2); }
 
@@ -187,3 +186,128 @@ table.data th { font-size: 12.5px; font-weight: 700; letter-spacing: 0.04em; tex
 .rq-qa { background: #f4f8f2; border-left: 4px solid #3f8f5c; padding: 10px 12px; font-size: 14.5px; display: grid; gap: 6px; }
 .rq-qa-k { display: inline-block; min-width: 76px; font-weight: 700; }
 @media (max-width: 1000px) { .wz { grid-template-columns: 1fr; } .wz-steps { position: static; max-height: 260px; } .wz-draft { grid-template-columns: 28px 1fr; } .wz-doc { grid-column: 2; } }
+
+
+/* ---- one weight for everything; bold only for section names ---- */
+.main *, .toasts *, .palette * { font-weight: 400 !important; }
+.main h1, .main h2, .main h3, .main h4,
+.main .wz-sec, .main .wz-where, .main .rq-node.root, .main .rq-node.static,
+.main .panel-head h2, .main .rq-h {
+    font-weight: 600 !important;
+}
+.main .rq-node.root *, .main .rq-node.static * { font-weight: 600 !important; }
+/* without bold, selection and status show by colour and a rule instead */
+.main .rq-node.on, .main .wz-step.on { color: var(--rpts-blue-deep); }
+.main .rq-id { color: var(--rpts-blue-deep); }
+.main table.data th { color: #000; letter-spacing: 0.06em; }
+.main .tag.light, .main .tag.warn, .main .rq-status.v-no, .main .rq-count { color: #000; }
+.main .btn.primary, .main .seg button.on, .main .wz-choice.on, .main .rq-used { color: #fff; }
+.main .rq-used { background: var(--rpts-blue-deep); }
+
+
+/* ---- small print made bigger: a condensed face needs the extra height (generated from the kit and app styles) ---- */
+.main kbd { font-size: 13px; }
+.main .crumbs { font-size: 15px; }
+.main .btn { font-size: 15.5px; }
+.main .btn.sm { font-size: 14.5px; }
+.main .field > label, .main .field > .label { font-size: 14.5px; }
+.main .field .hint { font-size: 14px; }
+.main .field .err { font-size: 14px; }
+.main .check { font-size: 15.5px; }
+.main .seg button { font-size: 15px; }
+.main .chip { font-size: 14.5px; }
+.main .panel-head .aside { font-size: 14.5px; }
+.main .health { font-size: 14.5px; }
+.main .tag { font-size: 13.5px; }
+.main .road-legend { font-size: 14px; }
+.main .stat .l { font-size: 15px; }
+.main .stat .sub { font-size: 14px; }
+.main table.data { font-size: 15.5px; }
+.main table.data th { font-size: 14px; }
+.main table.data th .arrow { font-size: 11.5px; }
+.main .tabs button { font-size: 15.5px; }
+.main .people { font-size: 15.5px; }
+.main .dial .l { font-size: 14.5px; }
+.main dl.facts { font-size: 15.5px; }
+.main .gantt { font-size: 14.5px; }
+.main .gantt-scale span { font-size: 13.5px; }
+.main .gantt-today b { font-size: 13px; }
+.main .hbar { font-size: 15px; }
+.main .hbar .v { font-size: 14.5px; }
+.main .legend { font-size: 14.5px; }
+.main .list .when span { font-size: 13px; }
+.main .list .what div { font-size: 14.5px; }
+.main .editor-nav button { font-size: 15.5px; }
+.main .savebar .msg { font-size: 15.5px; }
+.main .slot-head .idx { font-size: 14.5px; }
+.main .slot-add { font-size: 15px; }
+.main .meter { font-size: 15px; }
+.main .notice { font-size: 15.5px; }
+.main .palette .foot { font-size: 14px; }
+.main .toast { font-size: 15.5px; }
+.main .signin-kind label { font-size: 15.5px; }
+.main .or { font-size: 14.5px; }
+.main .gallery figcaption { font-size: 14.5px; }
+.main .bn-label { font-size: 15.5px; }
+.main .bn-items span { font-size: 14px; }
+.main .pipe-head { font-size: 14px; }
+.main .pipe-card .c { font-size: 13px; }
+.main .pipe-card .t { font-size: 15px; }
+.main .pipe-card .health { font-size: 13.5px; }
+.main .stage { font-size: 15px; }
+.main .tab-actions .muted { font-size: 15px; }
+.main .input.cell { font-size: 15px; }
+.main .input.cell.mono, .main .mono { font-size: 14.5px; }
+.main .rel { font-size: 13.5px; }
+.main .sub-h { font-size: 14.5px; }
+.main .mini-list { font-size: 15px; }
+.main td.ro { font-size: 15px; }
+.main .cell-link { font-size: 13.5px; }
+.main .lock { font-size: 13.5px; }
+.main .rel-summary span { font-size: 14px; }
+.main .diff-counts { font-size: 15px; }
+.main .d-tag { font-size: 13px; }
+.main .eco-lane span { font-size: 14.5px; }
+.main .rq-node { font-size: 15.5px; }
+.main .rq-node.root { font-size: 15px; }
+.main .rq-twist { font-size: 12.5px; }
+.main .rq-count { font-size: 13px; }
+.main .rq-tree-add .cell-link { font-size: 14.5px; }
+.main .rq-text { font-size: 15.5px; }
+.main .rq-link { font-size: 14.5px; }
+.main .rq-act { font-size: 14.5px; }
+.main .rq-ref { font-size: 14px; }
+.main .rq-status { font-size: 13.5px; }
+.main .rq-lane-name { font-size: 13.5px; }
+.main .rq-card-head { font-size: 14.5px; }
+.main .rq-card-text { font-size: 14px; }
+.main .rq-card-foot { font-size: 13px; }
+.main .rq-legend { font-size: 14.5px; }
+.main .rq-matrix { font-size: 14.5px; }
+.main .rq-preview { font-size: 15px; }
+.main .rq-chip { font-size: 14.5px; }
+.main .rq-pick button { font-size: 14.5px; }
+.main .rq-scrap-list li { font-size: 15px; }
+.main .rq-scrap-top { font-size: 14px; }
+.main .rq-scrap-text { font-size: 15.5px; }
+.main .rq-scrap-foot { font-size: 14px; }
+.main .rq-used { font-size: 13.5px; }
+.main .rq-methods-line { font-size: 13.5px; }
+.main .rq-template p { font-size: 15px; }
+.main .rq-template ul { font-size: 15px; }
+.main .rq-template ul ul { font-size: 14.5px; }
+.main .rq-hint { font-size: 15.5px; }
+.main .wz-sec { font-size: 14px; }
+.main .wz-mark { font-size: 13.5px; }
+.main .wz-where { font-size: 15px; }
+.main .wz-box { font-size: 14.5px; }
+.main .wz-label { font-size: 15.5px; }
+.main .wz-tip { font-size: 15px; }
+.main .wz-from { font-size: 15.5px; }
+/* the same for small sizes written straight into the pages */
+.main [style*="font-size:11"], .main [style*="font-size: 11"],
+.main [style*="font-size:12"], .main [style*="font-size: 12"],
+.main [style*="font-size:13"], .main [style*="font-size: 13"] { font-size: 15px !important; }
+.main [style*="font-size:14px"], .main [style*="font-size: 14px"] { font-size: 15.5px !important; }
+.main .rq-where { font-size: 15px; color: var(--ink-2); margin-top: 3px; }
+.main .rq-table td.rq-text { min-width: 220px; }

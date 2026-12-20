@@ -21,8 +21,8 @@ else
         <table class="data rq-table">
             <thead>
                 <tr>
-                    <th style="width:92px">Identifier</th><th>Text</th><th style="width:200px">V&amp;V methods and activities</th>
-                    <th style="width:118px">V&amp;V status</th><th style="width:160px">Where in the design</th>
+                    <th style="width:84px">Identifier</th><th>Text</th><th style="width:165px">V&amp;V methods and activities</th>
+                    <th style="width:118px">V&amp;V status</th>
                 </tr>
             </thead>
             <tbody>
@@ -35,6 +35,11 @@ else
                             @if (ShowDoc)
                             {
                                 <div class="muted" style="font-size:12px;margin-top:2px">@DocName(r.DocId)</div>
+                            }
+                            @{ var where = new List<string>(); if (!string.IsNullOrWhiteSpace(r.Blocks)) where.Add(r.Blocks.Trim()); where.AddRange(r.DesignRefs.Select(d => d.Label)); }
+                            @if (where.Count > 0)
+                            {
+                                <div class="rq-where">@($"Met by: {string.Join(", ", where)}")</div>
                             }
                         </td>
                         <td>
@@ -54,16 +59,6 @@ else
                             }
                         </td>
                         <td><VStatus S="Reqs.Status(Design, r)" /></td>
-                        <td>
-                            @if (!string.IsNullOrWhiteSpace(r.Blocks))
-                            {
-                                <div class="rq-ref"><b>@r.Blocks</b></div>
-                            }
-                            @foreach (var d in r.DesignRefs)
-                            {
-                                <div class="rq-ref">@RefIcon(d.Kind) @d.Label</div>
-                            }
-                        </td>
                     </tr>
                 }
             </tbody>
