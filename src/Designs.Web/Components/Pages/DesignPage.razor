@@ -8,6 +8,7 @@
 @inject NavigationManager Nav
 @inject Toasts Toasts
 @inject IJSRuntime JS
+@inject Who Who
 
 <PageTitle>@(D?.Number ?? "Design") · Design Tracker</PageTitle>
 
@@ -174,9 +175,68 @@
     case "bom":
         <div class="tab-actions">
             <span class="muted">Per unit <b class="num">@M.UnitCost.ToString("C2", Us)</b>@($", {D.BuildQty} units ")<b class="num">@M.BuildCost.ToString("C2", Us)</b></span>
+            <label class="btn sm" title="Import a BOM exported from KiCad (CSV)"><Icon Name="upload" /> Import KiCad BOM<InputFile OnChange="PickKicad" accept=".csv,.tsv,.txt" style="display:none" /></label>
             <button class="btn sm" @onclick="ExportBom"><Icon Name="download" /> Export CSV</button>
             <button class="btn primary sm" @onclick="() => Add(D.Bom, new BomLine())"><Icon Name="plus" /> Add line</button>
         </div>
+        @if (Kicad is { } kr)
+        {
+            var steps = KicadSteps;
+            int nAdd = steps.Count(x => x.Kind == BomImportKind.Add), nUpd = steps.Count(x => x.Kind == BomImportKind.Update),
+                nSame = steps.Count(x => x.Kind == BomImportKind.Same), nDel = steps.Count(x => x.Kind == BomImportKind.Remove);
+            <section class="kicad-panel">
+                <div class="kicad-head">
+                    <h3>KiCad BOM: @KicadName</h3>
+                    <span class="muted">@kr.Lines.Count part lines read@(kr.DnpCount > 0 ? $", {kr.DnpCount} marked DNP" : "")</span>
+                </div>
+                @if (kr.Lines.Count == 0)
+                {
+                    <p class="bad-text">@string.Join(" ", kr.Problems)</p>
+                    <p class="muted">In KiCad's Schematic Editor use Tools → Generate Bill of Materials → Export, or <code>kicad-cli sch export bom</code>. Keep the Reference column.</p>
+                    <div class="row"><button class="btn sm" @onclick="() => Kicad = null">Close</button></div>
+                }
+                else
+                {
+                    <p>Importing will <b>add @nAdd</b>, <b>update @nUpd</b> and leave <b>@nSame unchanged</b>.@(nDel > 0 ? $" {nDel} BOM line(s) aren't in the KiCad file." : "") Nothing is saved until you press Save.</p>
+                    @if (kr.Problems.Count > 0)
+                    {
+                        <ul class="kicad-problems">@foreach (var pr in kr.Problems) { <li>@pr</li> }</ul>
+                    }
+                    <div class="row" style="gap:18px;margin-bottom:8px">
+                        @if (kr.DnpCount > 0)
+                        {
+                            <label class="check"><input type="checkbox" checked="@KicadDnp" @onchange="e => { KicadDnp = e.Value is true; PlanKicad(); }" /> Include the @kr.DnpCount DNP part line(s)</label>
+                        }
+                        @if (nDel > 0)
+                        {
+                            <label class="check"><input type="checkbox" @bind="KicadRemove" /> Also remove the @nDel line(s) not in KiCad (@string.Join(", ", steps.Where(x => x.Kind == BomImportKind.Remove).Select(x => x.Refs)))</label>
+                        }
+                    </div>
+                    <div class="table-wrap">
+                        <table class="data">
+                            <thead><tr><th style="width:90px">Action</th><th style="width:150px">Ref</th><th>Part</th><th style="width:60px" class="right">Qty</th><th>What changes</th></tr></thead>
+                            <tbody>
+                                @foreach (var st in steps.Where(x => x.Kind != BomImportKind.Same))
+                                {
+                                    <tr class="@(st.Kind == BomImportKind.Remove && !KicadRemove ? "muted" : "")">
+                                        <td><span class="tag @(st.Kind switch { BomImportKind.Add => "good", BomImportKind.Update => "warn", _ => KicadRemove ? "bad" : "light" })">@(st.Kind == BomImportKind.Remove && !KicadRemove ? "Keep" : st.Kind.ToString())</span></td>
+                                        <td class="mono">@st.Refs</td>
+                                        <td>@(st.Match is { } mp ? $"{mp.Number} · {mp.Description}" : st.From is { } f ? (f.Mpn.Length > 0 ? $"{f.Mpn} · {f.Text}" : f.Text) : st.Existing!.Description)</td>
+                                        <td class="right num">@(st.From?.Qty ?? st.Existing!.Qty)</td>
+                                        <td style="font-size:13px">@(st.Kind == BomImportKind.Add ? (st.Match is null ? "new line (no library part with this MPN)" : "new line, linked to the library") : st.Kind == BomImportKind.Remove ? (KicadRemove ? "removed" : "kept: not on the schematic") : string.Join("; ", st.Changes))</td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                    <div class="row" style="margin-top:10px">
+                        <button class="btn primary sm" @onclick="ApplyKicad">Apply to the BOM</button>
+                        <button class="btn sm" @onclick="() => Kicad = null">Cancel</button>
+                        <span class="muted" style="font-size:13px">Lines match on reference designators; parts link to the library by MPN.</span>
+                    </div>
+                }
+            </section>
+        }
         <div class="table-wrap">
             <table class="data edit bom">
                 <thead>
@@ -361,45 +421,124 @@
 
     case "changes":
         <div class="tab-actions">
-            <span class="muted">A change request moves Draft → In review → Approved. Releasing its revision (Releases tab) marks it Released.</span>
+            <span class="muted">Draft → submit → every sign-off approves → Approved. Releasing its revision (Releases tab) marks it Released. Every step is kept in its history.</span>
             <button class="btn primary sm" @onclick="AddChange"><Icon Name="plus" /> Add change request</button>
         </div>
-        <div class="table-wrap">
-            <table class="data edit">
-                <thead><tr><th style="width:100px">Number</th><th style="width:150px">Date</th><th style="width:70px">From</th><th style="width:70px">To</th><th>Reason and change</th><th style="width:130px">Status</th><th style="width:44px"></th></tr></thead>
-                <tbody>
-                    @foreach (var c in D.Changes.OrderByDescending(c => c.Date))
+        @foreach (var c in D.Changes.OrderByDescending(c => c.Date).ThenByDescending(c => c.Id))
+        {
+            var draft = ChangeFlow.Editable(c);
+            <section class="cr-card" @key="c">
+                <div class="cr-head">
+                    <span class="code">@c.Number</span>
+                    <span class="tag light">@(string.IsNullOrWhiteSpace(c.FromRev) ? "?" : c.FromRev) → @(string.IsNullOrWhiteSpace(c.ToRev) ? "?" : c.ToRev)</span>
+                    <span class="tag @CrCss(c.Status)">@c.Status</span>
+                    @if (c.SignOffs.Count > 0 && c.Status != ChangeStatus.Draft)
                     {
-                        <tr>
-                            <td><input class="input cell" @bind="c.Number" @bind:after="Touch" aria-label="Number" /></td>
-                            <td><input class="input cell" type="date" @bind="c.Date" @bind:after="Touch" aria-label="Date" /></td>
-                            <td><input class="input cell" @bind="c.FromRev" @bind:after="Touch" aria-label="From revision" /></td>
-                            <td><input class="input cell" @bind="c.ToRev" @bind:after="Touch" aria-label="To revision" /></td>
-                            <td><textarea class="input cell" rows="1" @bind="c.Reason" @bind:after="Touch" aria-label="Reason"></textarea></td>
-                            <td>
-                                @if (c.Status == ChangeStatus.Released)
+                        <span class="muted">@ChangeFlow.Progress(c)</span>
+                    }
+                    else if (c.SignOffs.Count == 0 && c.Status is ChangeStatus.Approved or ChangeStatus.Released)
+                    {
+                        <span class="muted">approved before sign-offs were added</span>
+                    }
+                    <span class="cr-actions">
+                        @if (draft)
+                        {
+                            <button class="btn primary sm" disabled="@Saving" @onclick="() => Submit(c)">Submit for review</button>
+                            @if (!c.History.Any(h => h.Action == "Submitted"))
+                            {
+                                <button class="btn ghost icon" title="Delete" aria-label="Delete change" @onclick="() => Remove(D.Changes, c)"><Icon Name="trash" Size="16" /></button>
+                            }
+                        }
+                        else if (c.Status != ChangeStatus.Released)
+                        {
+                            @if (ReopenFor == c)
+                            {
+                                <input class="input cr-why" placeholder="Why reopen it?" @bind="ReopenWhy" @bind:event="oninput" aria-label="Why reopen" />
+                                <button class="btn sm" disabled="@Saving" @onclick="() => Reopen(c)">Reopen</button>
+                                <button class="btn ghost sm" @onclick="() => ReopenFor = null">Cancel</button>
+                            }
+                            else
+                            {
+                                <button class="btn sm" @onclick="() => { ReopenFor = c; ReopenWhy = string.Empty; }">Reopen…</button>
+                            }
+                        }
+                    </span>
+                </div>
+
+                @if (draft)
+                {
+                    <div class="cr-fields">
+                        <label>Date <input class="input" type="date" @bind="c.Date" @bind:after="Touch" /></label>
+                        <label>From rev <input class="input" style="width:64px" @bind="c.FromRev" @bind:after="Touch" /></label>
+                        <label>To rev <input class="input" style="width:64px" @bind="c.ToRev" @bind:after="Touch" /></label>
+                        <label class="grow">What changes and why <textarea class="input" rows="2" @bind="c.Reason" @bind:after="Touch"></textarea></label>
+                    </div>
+                }
+                else
+                {
+                    <p class="cr-reason"><span class="muted">@c.Date.ToString("MMM d, yyyy") ·</span> @c.Reason</p>
+                }
+
+                <table class="data edit cr-signs">
+                    <thead><tr><th style="width:150px">Sign-off</th><th style="width:170px">Approver</th><th style="width:100px">Decision</th><th style="width:150px">Signed</th><th>Comment</th><th style="width:190px"></th></tr></thead>
+                    <tbody>
+                        @foreach (var so in c.SignOffs)
+                        {
+                            var why = c.Status == ChangeStatus.InReview && so.Decision == SignOffDecision.Pending ? ChangeFlow.CanSign(c, so, Me) : "x";
+                            <tr @key="so">
+                                @if (draft)
                                 {
-                                    <span class="tag good">Released</span>
+                                    <td><input class="input cell" @bind="so.Role" @bind:after="Touch" placeholder="Engineering" aria-label="Sign-off role" /></td>
+                                    <td><input class="input cell" @bind="so.Approver" @bind:after="Touch" placeholder="anyone but the requester" aria-label="Approver" /></td>
+                                    <td class="muted">Pending</td><td></td><td></td>
+                                    <td><button class="btn ghost icon" title="Remove sign-off" aria-label="Remove sign-off" @onclick="() => Remove(c.SignOffs, so)"><Icon Name="trash" Size="16" /></button></td>
                                 }
                                 else
                                 {
-                                    <select class="input cell" @bind="c.Status" @bind:after="Touch" aria-label="Status">
-                                        @foreach (var st in ChangeStatus.Editable)
-                                        {
-                                            <option value="@st">@st</option>
-                                        }
-                                    </select>
+                                    <td><b>@so.Role</b></td>
+                                    <td>@(so.Approver.Length > 0 ? so.Approver : "anyone but the requester")</td>
+                                    <td><span class="tag @(so.Decision == SignOffDecision.Approved ? "good" : so.Decision == SignOffDecision.Rejected ? "bad" : "")">@so.Decision</span></td>
+                                    <td>@if (so.SignedAt is { } at) { <span>@so.SignedBy<br /><span class="muted" style="font-size:12.5px">@at.ToString("MMM d, yyyy h:mm tt")</span></span> }</td>
+                                    @if (why is null)
+                                    {
+                                        <td><input class="input cell" placeholder="Comment (needed to reject)" value="@SignNote(so)" @oninput="e => SignNotes[so] = e.Value?.ToString() ?? string.Empty" aria-label="Comment" /></td>
+                                        <td class="cr-sign-btns">
+                                            <button class="btn primary sm" disabled="@Saving" @onclick="() => Sign(c, so, true)">Approve</button>
+                                            <button class="btn danger sm" disabled="@Saving" @onclick="() => Sign(c, so, false)">Reject</button>
+                                        </td>
+                                    }
+                                    else
+                                    {
+                                        <td>@so.Comment</td>
+                                        <td class="muted" style="font-size:12.5px">@(c.Status == ChangeStatus.InReview && so.Decision == SignOffDecision.Pending ? why : "")</td>
+                                    }
                                 }
-                            </td>
-                            <td><button class="btn ghost icon" title="Delete" aria-label="Delete change" @onclick="() => Remove(D.Changes, c)"><Icon Name="trash" Size="16" /></button></td>
-                        </tr>
-                    }
-                </tbody>
-            </table>
-        </div>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+                @if (draft)
+                {
+                    <button class="btn ghost sm" style="margin-top:6px" @onclick="() => Add(c.SignOffs, new SignOff())"><Icon Name="plus" /> Add sign-off</button>
+                }
+
+                @if (c.History.Count > 0)
+                {
+                    <details class="cr-history">
+                        <summary>History (@c.History.Count)</summary>
+                        <ol>
+                            @foreach (var h in c.History)
+                            {
+                                <li><span class="num">@h.At.ToString("yyyy-MM-dd HH:mm")</span> · <b>@h.Action</b> · @(h.By.Length > 0 ? h.By : "unknown")@(h.Detail.Length > 0 ? " — " + h.Detail : "")</li>
+                            }
+                        </ol>
+                    </details>
+                }
+            </section>
+        }
         @if (D.Changes.Count == 0)
         {
-            <div class="empty"><h3>No change requests</h3><p>Record what changes between revisions, and why.</p></div>
+            <div class="empty"><h3>No change requests</h3><p>Record what changes between revisions, why, and who approved it.</p></div>
         }
         break;
 }
@@ -458,6 +597,7 @@
 
     protected override async Task OnParametersSetAsync()
     {
+        Me = await Who.NameAsync();
         SupplierList = await Suppliers.ListAsync();
         SuppliersById = SupplierList.ToDictionary(x => x.Id);
         await LoadParts();
@@ -585,9 +725,61 @@
     private void AddTalk() => Add(D!.Conversations, new Conversation { Date = DateTime.Today, FollowUp = DateTime.Today.AddDays(7) });
     private void AddBuild() => Add(D!.Builds, new Build { Number = $"Build {D.Builds.Count + 1}", Revision = D.Revision, Qty = D.BuildQty });
     // One number series across every design, so no two change requests share a number.
-    private async Task AddChange() => Add(D!.Changes, new ChangeRequest { Number = ChangeNumbers.Next(await Store.ListAsync(), D), FromRev = D.Revision });
+    private async Task AddChange()
+    {
+        var c = new ChangeRequest
+        {
+            Id = D!.Changes.Count == 0 ? 1 : D.Changes.Max(x => x.Id) + 1,
+            Number = ChangeNumbers.Next(await Store.ListAsync(), D),
+            // After a release: from the released revision to the one in work. Before any release: to the next one.
+            FromRev = LastRelease?.Revision ?? D.Revision,
+            ToRev = LastRelease is null ? Bom.NextRevision(D.Revision) : D.Revision,
+            SignOffs = ChangeFlow.DefaultSignOffs(),
+        };
+        ChangeFlow.Log(c, Me, "Created");
+        Add(D.Changes, c);
+    }
 
-    private async Task Save()
+    // ---- change request sign-offs: each step is saved at once, so the history can't be discarded
+    private string Me = "";
+    private ChangeRequest? ReopenFor;
+    private string ReopenWhy = "";
+    private readonly Dictionary<SignOff, string> SignNotes = [];
+    private string SignNote(SignOff s) => SignNotes.TryGetValue(s, out var v) ? v : "";
+
+    private async Task Step(string? error, string done)
+    {
+        if (error is not null) { Toasts.Show(error, error: true); return; }
+        Touch();
+        await Save(quiet: true);
+        Toasts.Show(done);
+    }
+
+    private Task Submit(ChangeRequest c) => Step(ChangeFlow.Submit(c, Me), $"{c.Number} submitted for review.");
+
+    private Task Sign(ChangeRequest c, SignOff s, bool approve) =>
+        Step(ChangeFlow.Sign(c, s, Me, approve, SignNote(s)), approve
+            ? $"Signed {s.Role} for {c.Number}." + (c.Status == ChangeStatus.Approved ? " It is now Approved." : "")
+            : $"Rejected {c.Number}.");
+
+    private async Task Reopen(ChangeRequest c)
+    {
+        await Step(ChangeFlow.Reopen(c, Me, ReopenWhy), $"{c.Number} reopened as a draft.");
+        if (c.Status == ChangeStatus.Draft) ReopenFor = null;
+    }
+
+    private static string CrCss(string s) => s switch
+    {
+        ChangeStatus.Approved => "good",
+        ChangeStatus.InReview => "warn",
+        ChangeStatus.Released => "light",
+        ChangeStatus.Rejected => "bad",
+        _ => "",
+    };
+
+    private async Task Save() => await Save(quiet: false);
+
+    private async Task Save(bool quiet)
     {
         if (D is null) return;
         Saving = true;
@@ -595,7 +787,7 @@
         {
             await Store.UpdateAsync(Copy.Deep(D));
             await Load();
-            Toasts.Show($"Saved {D!.Number}.");
+            if (!quiet) Toasts.Show($"Saved {D!.Number}.");
         }
         finally { Saving = false; }
     }
@@ -632,6 +824,41 @@
         Dirty = false;
         AskLeave = false;
         if (_leaveTo is { } to) Nav.NavigateTo(to);
+    }
+
+    // ---- KiCad BOM import
+    private KicadRead? Kicad;
+    private string KicadName = "";
+    private bool KicadDnp, KicadRemove;
+    private List<BomImportStep> KicadSteps = [];
+
+    private async Task PickKicad(InputFileChangeEventArgs e)
+    {
+        try
+        {
+            using var r = new StreamReader(e.File.OpenReadStream(5 * 1024 * 1024));
+            var text = await r.ReadToEndAsync();
+            Kicad = KicadBom.Read(text);
+            KicadName = e.File.Name;
+            KicadDnp = KicadRemove = false;
+            PlanKicad();
+        }
+        catch (IOException ex)
+        {
+            Toasts.Show($"Couldn't read {e.File.Name}: {ex.Message}", error: true);
+        }
+    }
+
+    private void PlanKicad() =>
+        KicadSteps = Kicad is null ? [] : KicadBom.Plan(D!, Kicad.Lines.Where(l => KicadDnp || !l.Dnp), PartList);
+
+    private void ApplyKicad()
+    {
+        PlanKicad(); // the BOM may have been edited since the preview
+        var (a, u, r) = KicadBom.Apply(D!, KicadSteps, KicadRemove);
+        Kicad = null;
+        Touch();
+        Toasts.Show($"KiCad BOM: {a} added, {u} updated{(r > 0 ? $", {r} removed" : "")}. Press Save to keep it.");
     }
 
     private async Task ExportBom()

@@ -48,9 +48,13 @@ public static class Releasing
     };
 
     /// <summary>After a release: mark its change request Released and move the design to the next revision letter.</summary>
-    public static void Advance(Design d, ChangeRequest? change)
+    public static void Advance(Design d, ChangeRequest? change, string by = "")
     {
-        if (change is not null) change.Status = ChangeStatus.Released;
+        if (change is not null)
+        {
+            change.Status = ChangeStatus.Released;
+            ChangeFlow.Log(change, by, "Released", $"Rev {d.Revision} released");
+        }
         d.Revision = Bom.NextRevision(d.Revision);
     }
 }

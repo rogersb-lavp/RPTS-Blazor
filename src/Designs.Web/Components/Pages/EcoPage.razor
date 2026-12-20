@@ -31,7 +31,7 @@
 
 <div class="table-wrap">
     <table class="data">
-        <thead><tr><th style="width:90px">Number</th><th style="width:220px">Design</th><th style="width:90px">Change</th><th style="width:120px">Date</th><th>Reason and change</th><th style="width:120px">Status</th></tr></thead>
+        <thead><tr><th style="width:90px">Number</th><th style="width:220px">Design</th><th style="width:90px">Change</th><th style="width:120px">Date</th><th>Reason and change</th><th style="width:130px">Sign-offs</th><th style="width:120px">Status</th></tr></thead>
         <tbody>
             @foreach (var x in Shown)
             {
@@ -41,6 +41,7 @@
                     <td class="num">@($"{x.C.FromRev} → {x.C.ToRev}")</td>
                     <td>@x.C.Date.ToString("MMM d, yyyy")</td>
                     <td style="font-size:13.5px">@x.C.Reason</td>
+                    <td style="font-size:13px">@(x.C.SignOffs.Count == 0 ? "" : ChangeFlow.Progress(x.C))</td>
                     <td><span class="tag @Css(x.C.Status)">@x.C.Status</span></td>
                 </tr>
             }

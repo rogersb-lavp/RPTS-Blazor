@@ -268,7 +268,7 @@
             var change = saved.Changes.FirstOrDefault(c => c.Id == check.Change?.Id);
             var rev = saved.Revision;
             await Releases.AddAsync(Releasing.Make(saved, Parts, Suppliers, files, who, change, Note.Trim()));
-            Releasing.Advance(saved, change);
+            Releasing.Advance(saved, change, who);
             await Designs.UpdateAsync(saved);
             Note = "";
             Toasts.Show($"Released Rev {rev}. Now working on Rev {saved.Revision}.");

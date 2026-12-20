@@ -268,6 +268,39 @@ public sealed class ChangeRequest
     public string Reason { get; set; } = "";
     /// <summary>Draft, In review, Approved, Released or Rejected. Only an Approved request can release its revision.</summary>
     public string Status { get; set; } = ChangeStatus.Draft;
+    /// <summary>Who must approve it. When every one has approved, the request becomes Approved (see <see cref="ChangeFlow"/>).</summary>
+    public List<SignOff> SignOffs { get; set; } = [];
+    /// <summary>Everything that happened to it, oldest first: who, when, what. Entries are only ever added.</summary>
+    public List<AuditEntry> History { get; set; } = [];
+}
+
+/// <summary>One approval a change request needs: a role, optionally a named person, and their decision.</summary>
+public sealed class SignOff
+{
+    /// <summary>What this approval stands for, e.g. "Engineering", "Test", "Manufacturing".</summary>
+    public string Role { get; set; } = "";
+    /// <summary>The person who must sign, as their sign-in display name; empty = anyone except the requester.</summary>
+    public string Approver { get; set; } = "";
+    public string Decision { get; set; } = SignOffDecision.Pending;
+    /// <summary>Who actually signed, as signed in.</summary>
+    public string SignedBy { get; set; } = "";
+    public DateTime? SignedAt { get; set; }
+    public string Comment { get; set; } = "";
+}
+
+public static class SignOffDecision
+{
+    public const string Pending = "Pending", Approved = "Approved", Rejected = "Rejected";
+}
+
+/// <summary>One line of a change request's history.</summary>
+public sealed class AuditEntry
+{
+    public DateTime At { get; set; }
+    public string By { get; set; } = "";
+    /// <summary>Short name of what happened: Created, Submitted, Approved, Rejected, Reopened, Released, Edited.</summary>
+    public string Action { get; set; } = "";
+    public string Detail { get; set; } = "";
 }
 
 public static class ChangeStatus
