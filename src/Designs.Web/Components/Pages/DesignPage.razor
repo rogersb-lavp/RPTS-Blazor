@@ -584,7 +584,8 @@
     private void AddNote() => Add(D!.Notes, new ResearchNote { Date = DateTime.Today });
     private void AddTalk() => Add(D!.Conversations, new Conversation { Date = DateTime.Today, FollowUp = DateTime.Today.AddDays(7) });
     private void AddBuild() => Add(D!.Builds, new Build { Number = $"Build {D.Builds.Count + 1}", Revision = D.Revision, Qty = D.BuildQty });
-    private void AddChange() => Add(D!.Changes, new ChangeRequest { Number = $"CR-{D.Changes.Count + 1}", FromRev = D.Revision });
+    // One number series across every design, so no two change requests share a number.
+    private async Task AddChange() => Add(D!.Changes, new ChangeRequest { Number = ChangeNumbers.Next(await Store.ListAsync(), D), FromRev = D.Revision });
 
     private async Task Save()
     {
