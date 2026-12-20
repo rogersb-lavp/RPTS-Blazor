@@ -67,8 +67,14 @@ body { background: var(--concrete); }
 .main .muted, .main small { color: var(--ink-3); }
 .main .crumbs, .main .crumbs a { color: var(--ink-2); }
 
-/* faint engineering paper behind the six design-flow pages (each page marks itself) */
-.main:has(.flow-page) {
+/* faint engineering paper behind the six design-flow pages (each page marks itself).
+   It is its own layer pinned to the window, so the grid stays still and the page slides over it. */
+.main:has(.flow-page)::before {
+    content: "";
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
     background-color: #f6f8f3;
     background-image:
         linear-gradient(var(--eng-major) 1px, transparent 1px),
@@ -78,7 +84,7 @@ body { background: var(--concrete); }
     background-size: 60px 60px, 60px 60px, 12px 12px, 12px 12px;
     background-position: -1px -1px;
 }
-[data-theme="dark"] .main:has(.flow-page) { background-color: var(--concrete); }
+[data-theme="dark"] .main:has(.flow-page)::before { background-color: var(--concrete); }
 .main:has(.flow-page) .topbar { background: color-mix(in srgb, #f6f8f3 90%, transparent); }
 [data-theme="dark"] .main:has(.flow-page) .topbar { background: color-mix(in srgb, var(--concrete) 90%, transparent); }
 
