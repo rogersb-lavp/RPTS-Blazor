@@ -56,17 +56,25 @@
             <div class="form-grid">
                 <div class="field"><label>Part number</label><input class="input" @bind="P.Number" @bind:after="Touch" /></div>
                 <div class="field">
-                    <label for="part-cat">Category <span class="muted" style="font-weight:400">(DigiKey)</span></label>
+                    <label for="part-cat">Category <span class="muted" style="font-weight:400">(DigiKey or our own)</span></label>
                     <select id="part-cat" class="input" @bind="P.Category" @bind:after="Touch">
                         <option value="">Choose a category…</option>
                         @if (P.Category.Length > 0 && !PartCategories.IsKnown(P.Category))
                         {
-                            <option value="@P.Category">@($"{P.Category} (old, pick a DigiKey one)")</option>
+                            <option value="@P.Category">@($"{P.Category} (old, pick one from the list)")</option>
                         }
-                        @foreach (var c in PartCategories.Names)
-                        {
-                            <option value="@c">@c</option>
-                        }
+                        <optgroup label="DigiKey">
+                            @foreach (var c in PartCategories.Names)
+                            {
+                                <option value="@c">@c</option>
+                            }
+                        </optgroup>
+                        <optgroup label="Our own">
+                            @foreach (var c in PartCategories.Own)
+                            {
+                                <option value="@c">@c</option>
+                            }
+                        </optgroup>
                     </select>
                 </div>
                 <div class="field wide"><label>Description</label><input class="input" @bind="P.Description" @bind:after="Touch" /></div>

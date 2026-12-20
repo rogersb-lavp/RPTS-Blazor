@@ -67,9 +67,18 @@ public static class PartCategories
     /// <summary>All display names, in DigiKey's (alphabetical) order.</summary>
     public static readonly IReadOnlyList<string> Names = Enum.GetValues<DigiKeyCategory>().Select(c => ByValue[c]).ToList();
 
+    /// <summary>Our own categories, kept beside DigiKey's: the library's original short list, plus
+    /// firmware and software, which are released and tracked like parts but aren't sold by DigiKey.</summary>
+    public static readonly IReadOnlyList<string> Own =
+        ["Connector", "Firmware", "IC", "Optics", "Passive", "PCB", "Power", "Protection", "RF", "Sensor", "Software", "Timing"];
+
+    /// <summary>Every choice: DigiKey's first, then our own.</summary>
+    public static readonly IReadOnlyList<string> All = [.. Names, .. Own];
+
     public static string Name(DigiKeyCategory c) => ByValue[c];
 
-    public static bool IsKnown(string? name) => name is not null && Names.Contains(name);
+    /// <summary>True for any DigiKey or own category; those are never changed on start-up.</summary>
+    public static bool IsKnown(string? name) => name is not null && All.Contains(name);
 
     public static DigiKeyCategory? Parse(string? name) =>
         ByValue.FirstOrDefault(kv => kv.Value.Equals(name?.Trim(), StringComparison.OrdinalIgnoreCase)) is { Value: not null } hit ? hit.Key : null;
