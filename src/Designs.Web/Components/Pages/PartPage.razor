@@ -55,7 +55,20 @@
         <div class="panel-body">
             <div class="form-grid">
                 <div class="field"><label>Part number</label><input class="input" @bind="P.Number" @bind:after="Touch" /></div>
-                <div class="field"><label>Category</label><input class="input" list="cats" @bind="P.Category" @bind:after="Touch" /></div>
+                <div class="field">
+                    <label for="part-cat">Category <span class="muted" style="font-weight:400">(DigiKey)</span></label>
+                    <select id="part-cat" class="input" @bind="P.Category" @bind:after="Touch">
+                        <option value="">Choose a category…</option>
+                        @if (P.Category.Length > 0 && !PartCategories.IsKnown(P.Category))
+                        {
+                            <option value="@P.Category">@($"{P.Category} (old, pick a DigiKey one)")</option>
+                        }
+                        @foreach (var c in PartCategories.Names)
+                        {
+                            <option value="@c">@c</option>
+                        }
+                    </select>
+                </div>
                 <div class="field wide"><label>Description</label><input class="input" @bind="P.Description" @bind:after="Touch" /></div>
                 <div class="field">
                     <label>Lifecycle</label>
@@ -70,12 +83,6 @@
                 <div class="field"><label>Lead time (weeks)</label><input class="input" type="number" min="0" @bind="P.LeadTimeWeeks" @bind:after="Touch" /></div>
                 <div class="field wide"><label>Notes</label><textarea class="input" rows="2" @bind="P.Notes" @bind:after="Touch"></textarea></div>
             </div>
-            <datalist id="cats">
-                @foreach (var c in Cats)
-                {
-                    <option value="@c"></option>
-                }
-            </datalist>
         </div>
     </section>
 
@@ -176,7 +183,6 @@
     private Part? P;
     private bool Loaded, Dirty, AskDelete, AskLeave;
     private List<Supplier> SupplierList = [];
-    private List<string> Cats = [];
     private List<(Design D, BomLine L)> Uses = [];
     private List<(Design D, string Rev)> InReleases = [];
     private int UsedCount => Uses.Select(u => u.D.Id).Distinct().Count();
@@ -186,7 +192,6 @@
     protected override async Task OnParametersSetAsync()
     {
         SupplierList = await Suppliers.ListAsync();
-        Cats = (await Parts.ListAsync()).Select(p => p.Category).Where(c => c.Length > 0).Distinct().Order().ToList();
         await Load();
     }
 

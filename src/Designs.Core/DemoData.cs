@@ -73,7 +73,7 @@ public static class DemoData
 
     private static Part P(int id, string desc, string cat, Lifecycle life, decimal cost, int lead, params (string Maker, string Mpn, int Supplier)[] sources) => new()
     {
-        Id = id, Number = $"P-{id:0000}", Description = desc, Category = cat, Lifecycle = life, UnitCost = cost, LeadTimeWeeks = lead,
+        Id = id, Number = $"P-{id:0000}", Description = desc, Category = PartCategories.Suggest(cat, desc) is { } dk ? PartCategories.Name(dk) : cat, Lifecycle = life, UnitCost = cost, LeadTimeWeeks = lead,
         Sources = sources.Select((s, i) => new ManufacturerPart { Manufacturer = s.Maker, Mpn = s.Mpn, SupplierId = s.Supplier, Approved = true, Preferred = i == 0 }).ToList(),
     };
 

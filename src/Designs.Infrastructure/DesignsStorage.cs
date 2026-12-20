@@ -58,9 +58,27 @@ public static class DesignsStorage
         {
             await db.Database.EnsureCreatedAsync(ct);
             await AddMissingColumnsAsync(db, ct);
+            await FileUnderDigiKeyAsync(db, ct);
             if (!o.SeedDemo || await db.Designs.AnyAsync(ct) || await db.Parts.AnyAsync(ct)) return;
         }
         await SeedAsync(sp, ct);
+    }
+
+    /// <summary>
+    /// Moves parts typed with an older, free-form category onto DigiKey's category names, where the old
+    /// category or the description makes the match clear. Anything unclear is left exactly as it was.
+    /// </summary>
+    private static async Task FileUnderDigiKeyAsync(DesignsDbContext db, CancellationToken ct)
+    {
+        var changed = 0;
+        foreach (var p in await db.Parts.ToListAsync(ct))
+        {
+            if (p.Category.Length == 0 || PartCategories.IsKnown(p.Category)) continue;
+            if (PartCategories.Suggest(p.Category, p.Description) is not { } dk) continue;
+            p.Category = PartCategories.Name(dk);
+            changed++;
+        }
+        if (changed > 0) await db.SaveChangesAsync(ct);
     }
 
     /// <summary>
