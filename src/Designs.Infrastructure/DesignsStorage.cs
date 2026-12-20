@@ -69,7 +69,7 @@ public static class DesignsStorage
     /// </summary>
     private static async Task AddMissingColumnsAsync(DesignsDbContext db, CancellationToken ct)
     {
-        string[] designColumns = ["ReqNodes", "VvMethods", "VvActivities", "Scraps"];
+        string[] designColumns = ["ReqNodes", "VvMethods", "VvActivities", "Scraps", "Interviews"];
         var sqlServer = db.Database.ProviderName?.Contains("SqlServer") == true;
         var conn = db.Database.GetDbConnection();
         await db.Database.OpenConnectionAsync(ct);

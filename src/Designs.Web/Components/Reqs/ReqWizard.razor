@@ -1,0 +1,192 @@
+@inject IJSRuntime JS
+@* "Create new requirement": a step-by-step interview. Every answer is kept with the question as it was asked,
+   and each answer becomes a draft "shall" statement to review before anything is created. *@
+<div class="wz" id="wz-top">
+    <nav class="wz-steps" aria-label="Interview steps">
+        @foreach (var sec in Interviewing.Sections)
+        {
+            <div class="wz-sec">@sec</div>
+            @foreach (var (s, i) in Interviewing.Steps.Select((s, i) => (s, i)).Where(x => x.s.Section == sec))
+            {
+                var ans = Interviewing.AnswerOf(Iv, s.Key);
+                <button class="wz-step @(i == Iv.Step ? "on" : "") @(ans.Trim().Length > 0 ? "done" : "")" @onclick="() => Go(i)">
+                    <span class="wz-mark">@(ans.Trim().Length > 0 ? "✓" : (i + 1).ToString())</span>
+                    <span>@Short(s.Question)</span>
+                </button>
+            }
+        }
+        <div class="wz-sec">Finish</div>
+        <button class="wz-step @(Reviewing ? "on" : "")" @onclick="() => Go(Interviewing.Steps.Count)">
+            <span class="wz-mark">✎</span><span>Review and create</span>
+        </button>
+    </nav>
+
+    <section class="wz-main">
+        <div class="wz-progress" aria-hidden="true"><span style="width:@(Pct)%"></span></div>
+
+        @if (!Reviewing)
+        {
+            var step = Interviewing.Steps[Iv.Step];
+            var ans = Interviewing.AnswerOf(Iv, step.Key);
+            <div class="wz-card">
+                <div class="wz-where">@($"Step {Iv.Step + 1} of {Interviewing.Steps.Count}, {step.Section}")</div>
+                <h2 class="wz-q" id="wz-q">@step.Question</h2>
+                @if (step.Help.Length > 0)
+                {
+                    <p class="wz-help">@step.Help</p>
+                }
+                @if (step.Choices.Length > 0)
+                {
+                    <div class="wz-choices" role="group" aria-labelledby="wz-q">
+                        @foreach (var c in step.Choices)
+                        {
+                            var on = step.Multi ? Interviewing.Has(ans, c) : ans.Trim().Equals(c, StringComparison.OrdinalIgnoreCase);
+                            <button class="wz-choice @(on ? "on" : "")" aria-pressed="@(on ? "true" : "false")" @onclick="() => Pick(step, c)">
+                                @if (step.Multi)
+                                {
+                                    <span class="wz-box">@(on ? "✓" : "")</span>
+                                }
+                                @c
+                            </button>
+                        }
+                    </div>
+                }
+                <label class="wz-label" for="wz-answer">@(step.Choices.Length > 0 ? "Your answer: pick above, or type your own" : "Your answer")</label>
+                <textarea id="wz-answer" class="input wz-answer" rows="@(step.EachLine ? 6 : 3)" placeholder="@step.Placeholder"
+                          value="@ans" @oninput="e => Type(step, e.Value?.ToString() ?? string.Empty)" @onkeydown="Key"></textarea>
+
+                @{ var preview = Interviewing.Sentences(step, ans, Noun); }
+                @if (preview.Count > 0)
+                {
+                    <div class="wz-preview">
+                        <div class="wz-label">This will be drafted as</div>
+                        @foreach (var p in preview)
+                        {
+                            <div class="wz-shall"><ReqText Text="@p" /></div>
+                        }
+                    </div>
+                }
+                else if (step.Key == Interviewing.NounKey)
+                {
+                    <div class="wz-preview"><div class="wz-label">Requirements will read</div><div class="wz-shall">@($"The {Noun} shall …")</div></div>
+                }
+            </div>
+
+            <div class="wz-foot">
+                <button class="btn" disabled="@(Iv.Step == 0)" @onclick="() => Go(Iv.Step - 1)">Back</button>
+                <span class="muted wz-tip">Ctrl+Enter for next</span>
+                <button class="btn ghost" @onclick="() => Go(Iv.Step + 1)">@(ans.Trim().Length > 0 ? "Next without changes" : "Skip, doesn't apply")</button>
+                <button class="btn primary" @onclick="() => Go(Iv.Step + 1)">Next</button>
+            </div>
+        }
+        else
+        {
+            <div class="wz-card">
+                <div class="wz-where">Review</div>
+                <h2 class="wz-q">@(Drafts.Count == 0 ? "No requirements drafted yet" : $"{Drafts.Count(x => x.Keep)} requirements ready to create")</h2>
+                <p class="wz-help">Edit the wording, choose the document each one goes in, and untick any you don't want. Each one keeps the question and your answer, so you can always see where it came from.</p>
+                @if (Drafts.Count == 0)
+                {
+                    <p>Go back and answer a few questions; skipped ones don't make requirements.</p>
+                }
+                @foreach (var d in Drafts)
+                {
+                    <div class="wz-draft @(d.Keep ? "" : "off")">
+                        <label class="wz-keep"><input type="checkbox" checked="@d.Keep" @onchange="e => d.Keep = (bool)e.Value!" aria-label="Keep this requirement" /></label>
+                        <div class="wz-draft-body">
+                            <textarea class="input" rows="2" @bind="d.Text" @bind:event="oninput" aria-label="Requirement text"></textarea>
+                            <div class="wz-from"><b>Asked:</b> @d.Step.Question <b>Answered:</b> @d.Answer</div>
+                        </div>
+                        <select class="input wz-doc" value="@d.DocId" @onchange="e => SetDoc(d, e.Value?.ToString())" aria-label="Document">
+                            @foreach (var doc in Reqs.Docs(Design))
+                            {
+                                <option value="@doc.Id">@($"{doc.Name} ({doc.Prefix})")</option>
+                            }
+                        </select>
+                    </div>
+                }
+            </div>
+            <div class="wz-foot">
+                <button class="btn" @onclick="() => Go(Interviewing.Steps.Count - 1)">Back</button>
+                <span style="flex:1"></span>
+                <button class="btn primary" disabled="@(!Drafts.Any(x => x.Keep && x.Text.Trim().Length > 0))" @onclick="Create">
+                    @($"Create {Drafts.Count(x => x.Keep && x.Text.Trim().Length > 0)} requirements")
+                </button>
+            </div>
+        }
+
+        <div class="wz-exit">
+            <button class="cell-link" @onclick="() => OnLater.InvokeAsync()">Save and finish later</button>
+            <button class="cell-link danger-link" @onclick="() => OnDiscard.InvokeAsync()">Discard this interview</button>
+        </div>
+    </section>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public Design Design { get; set; } = default!;
+    [Parameter, EditorRequired] public Interview Iv { get; set; } = default!;
+    [Parameter] public EventCallback OnChanged { get; set; }
+    [Parameter] public EventCallback<List<DraftRequirement>> OnCreate { get; set; }
+    [Parameter] public EventCallback OnLater { get; set; }
+    [Parameter] public EventCallback OnDiscard { get; set; }
+
+    private List<DraftRequirement> Drafts = [];
+    private bool Reviewing => Iv.Step >= Interviewing.Steps.Count;
+    private int Pct => (int)Math.Round(100.0 * Math.Min(Iv.Step, Interviewing.Steps.Count) / Interviewing.Steps.Count);
+    private string Noun => Interviewing.AnswerOf(Iv, Interviewing.NounKey) is { Length: > 0 } n ? n.Trim() : Interviewing.DefaultNoun(Design);
+
+    protected override void OnParametersSet()
+    {
+        // The name step starts filled in, so requirements read naturally even if it's skipped.
+        if (Interviewing.Iv_NeedsNoun(Iv) && Interviewing.Find(Interviewing.NounKey) is { } s)
+            Interviewing.SetAnswer(Iv, s, Interviewing.DefaultNoun(Design));
+        if (Reviewing && Drafts.Count == 0) Drafts = Interviewing.Drafts(Design, Iv);
+    }
+
+    private static string Short(string q) => q.Length <= 44 ? q : q[..42].TrimEnd() + "…";
+
+    private async Task Go(int i)
+    {
+        i = Math.Clamp(i, 0, Interviewing.Steps.Count);
+        if (i == Iv.Step) return;
+        Iv.Step = i;
+        if (Reviewing) Drafts = Interviewing.Drafts(Design, Iv);
+        await OnChanged.InvokeAsync();
+        _scroll = true;
+    }
+
+    private bool _scroll;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!_scroll && !firstRender) return;
+        _scroll = false;
+        // Back to the question, and keep the current step in view in the list.
+        try { await JS.InvokeVoidAsync("eval", "window.scrollTo({top:0,behavior:'smooth'});document.querySelector('.wz-step.on')?.scrollIntoView({block:'nearest'});document.getElementById('wz-answer')?.focus({preventScroll:true})"); }
+        catch (JSDisconnectedException) { }
+    }
+
+    private async Task Pick(WizardStep step, string choice)
+    {
+        var cur = Interviewing.AnswerOf(Iv, step.Key);
+        var next = step.Multi ? Interviewing.Toggle(cur, choice)
+            : cur.Trim().Equals(choice, StringComparison.OrdinalIgnoreCase) ? "" : choice;
+        Interviewing.SetAnswer(Iv, step, next);
+        await OnChanged.InvokeAsync();
+    }
+
+    private async Task Type(WizardStep step, string text)
+    {
+        Interviewing.SetAnswer(Iv, step, text);
+        await OnChanged.InvokeAsync();
+    }
+
+    private async Task Key(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter" && e.CtrlKey) await Go(Iv.Step + 1);
+    }
+
+    private static void SetDoc(DraftRequirement d, string? v) => d.DocId = int.TryParse(v, out var id) ? id : d.DocId;
+
+    private Task Create() => OnCreate.InvokeAsync(Drafts.Where(x => x.Keep && x.Text.Trim().Length > 0).ToList());
+}

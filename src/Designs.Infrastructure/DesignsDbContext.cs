@@ -44,6 +44,7 @@ public sealed class DesignsDbContext(DbContextOptions<DesignsDbContext> options)
             Json(e.Property(x => x.VvMethods));
             Json(e.Property(x => x.VvActivities));
             Json(e.Property(x => x.Scraps));
+            Json(e.Property(x => x.Interviews));
         });
 
         b.Entity<Part>(e =>

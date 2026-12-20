@@ -5,8 +5,10 @@
 @inject IFileStore FileStore
 @inject NavigationManager Nav
 @inject Toasts Toasts
+@inject Designs.Web.Services.Who Who
 
 <PageTitle>Requirements · Design Tracker</PageTitle>
+<span class="flow-page" hidden></span>
 
 <div class="rq-top">
     <div>
@@ -21,12 +23,18 @@
     </div>
     <div class="rq-design-pick">
         <label for="design-pick" class="muted">Design</label>
-        <select id="design-pick" class="input" value="@DesignId" @onchange="PickDesign">
+        <select id="design-pick" class="input" value="@DesignId" @onchange="PickDesign" disabled="@(Wiz is not null)"
+                title="@(Wiz is not null ? "Finish or set aside the requirement interview to switch designs" : "")">
             @foreach (var d in AllDesigns)
             {
                 <option value="@d.Id">@($"{d.Number}  –  {d.Name}")</option>
             }
         </select>
+        @if (D is not null && Wiz is null)
+        {
+            <button class="btn primary" @onclick="StartWizard"><Icon Name="plus" />
+                @(D.Interviews.Any(i => i.Status == InterviewStatus.InProgress) ? "Continue new requirement" : "Create new requirement")</button>
+        }
     </div>
 </div>
 
@@ -36,6 +44,12 @@
     return;
 }
 
+@if (Wiz is { } wiz)
+{
+    <ReqWizard Design="D" Iv="wiz" OnChanged="Touch" OnCreate="WizCreate" OnLater="WizLater" OnDiscard="WizDiscard" />
+}
+else
+{
 <div class="rq-shell">
     <nav class="rq-tree" aria-label="Requirements tree">
         <button class="rq-node root @(Sel == "all" ? "on" : "")" @onclick="@(() => Select("all"))">
@@ -59,6 +73,9 @@
 
         <button class="rq-node root @(Sel == "scraps" ? "on" : "")" @onclick="@(() => Select("scraps"))" style="margin-top:12px">
             <Icon Name="note" Size="15" /> Scraps <span class="rq-count hot">@LooseScraps</span>
+        </button>
+        <button class="rq-node root @(Sel == "interviews" ? "on" : "")" @onclick="@(() => Select("interviews"))">
+            <Icon Name="chat" Size="15" /> Interviews <span class="rq-count">@D.Interviews.Count</span>
         </button>
     </nav>
 
@@ -102,6 +119,43 @@
                     </div>
                 }
             </div>
+        }
+        else if (Sel is "interviews")
+        {
+            <h2 class="rq-h">Requirement interviews</h2>
+            @if (D.Interviews.Count == 0)
+            {
+                <div class="empty"><h3>No interviews yet</h3><p>Use <b>Create new requirement</b> to be walked through the questions. Every answer is kept here with the question asked.</p></div>
+            }
+            @foreach (var iv in D.Interviews.OrderByDescending(i => i.Started))
+            {
+                var made = D.Requirements.Where(r => r.InterviewId == iv.Id).ToList();
+                <section class="panel" style="margin-bottom:16px">
+                    <div class="panel-head">
+                        <h2>@iv.Started.ToString("MMMM d, yyyy h:mm tt")</h2>
+                        <span class="aside">@(iv.Status == InterviewStatus.Done ? $"By {iv.By}, made {made.Count} requirements" : $"By {iv.By}, not finished")</span>
+                    </div>
+                    <div class="panel-body">
+                        <table class="data">
+                            <thead><tr><th style="width:150px">Section</th><th style="width:40%">Question</th><th>Answer</th></tr></thead>
+                            <tbody>
+                                @foreach (var a in iv.Answers.Where(a => a.Answer.Trim().Length > 0))
+                                {
+                                    <tr><td>@a.Section</td><td>@a.Question</td><td style="white-space:pre-wrap">@a.Answer</td></tr>
+                                }
+                            </tbody>
+                        </table>
+                        @if (made.Count > 0)
+                        {
+                            <p style="margin:12px 0 0">Made: @foreach (var r in made) { <button class="rq-used" style="margin-right:6px" @onclick="() => OpenReq(r)">@r.Identifier</button> }</p>
+                        }
+                        @if (iv.Status == InterviewStatus.InProgress)
+                        {
+                            <button class="btn sm" style="margin-top:12px" @onclick="() => ResumeWizard(iv)">Continue this interview</button>
+                        }
+                    </div>
+                </section>
+            }
         }
         else if (Sel is "scraps")
         {
@@ -177,6 +231,7 @@
         }
     </section>
 </div>
+}
 
 @if (EditReq is { } er)
 {
@@ -221,7 +276,7 @@
 
     private ReqNode? SelNode => Sel.StartsWith("node:") && int.TryParse(Sel[5..], out var id) ? D?.ReqNodes.FirstOrDefault(n => n.Id == id) : null;
     private ReqNode? SelDoc => SelNode is { IsFolder: false } n ? n : null;
-    private string SelTitle => Sel switch { "all" => "All requirements", "methods" => "V&V Methods", "activities" => "Activities", "scraps" => "Scraps", "templates" => "Folder layout", _ => SelNode?.Name ?? "" };
+    private string SelTitle => Sel switch { "all" => "All requirements", "methods" => "V&V Methods", "activities" => "Activities", "scraps" => "Scraps", "templates" => "Folder layout", "interviews" => "Interviews", _ => SelNode?.Name ?? "" };
     private int LooseScraps => D?.Scraps.Count(s => !s.Archived && D.Requirements.All(r => !r.ScrapIds.Contains(s.Id))) ?? 0;
 
     private List<Requirement> ScopeReqs
@@ -435,6 +490,68 @@
         Touch();
     }
 
+    // ---- the "Create new requirement" interview
+    private int? WizId;
+    private Interview? Wiz => WizId is { } id ? D?.Interviews.FirstOrDefault(i => i.Id == id && i.Status == InterviewStatus.InProgress) : null;
+
+    private async Task StartWizard()
+    {
+        if (D is null) return;
+        EditReq = null;
+        EditAct = null;
+        var open = D.Interviews.FirstOrDefault(i => i.Status == InterviewStatus.InProgress);
+        if (open is null)
+        {
+            open = new Interview { Id = D.Interviews.Count == 0 ? 1 : D.Interviews.Max(i => i.Id) + 1, By = await Who.NameAsync(), Started = DateTime.Now };
+            D.Interviews.Add(open);
+            Touch();
+        }
+        WizId = open.Id;
+    }
+
+    private void ResumeWizard(Interview iv) { EditReq = null; WizId = iv.Id; }
+
+    private async Task WizCreate(List<DraftRequirement> drafts)
+    {
+        if (Wiz is not { } iv) return;
+        var made = new List<string>();
+        foreach (var d in drafts)
+        {
+            var r = new Requirement
+            {
+                Id = NextReqId(), DocId = d.DocId, Identifier = Reqs.NextIdentifier(D!, d.DocId),
+                Text = d.Text.Trim(), Category = d.Step.Section,
+                MethodIds = d.MethodId is { } m ? [m] : [],
+                InterviewId = iv.Id, Question = d.Step.Question, Answer = d.Answer.Trim(),
+            };
+            D!.Requirements.Add(r);
+            made.Add(r.Identifier);
+        }
+        iv.Status = InterviewStatus.Done;
+        iv.Finished = DateTime.Now;
+        WizId = null;
+        Sel = "all";
+        View = "Table";
+        Touch();
+        await Save();
+        Toasts.Show($"Created {made.Count} requirements: {string.Join(", ", made.Take(6))}{(made.Count > 6 ? "…" : "")}");
+    }
+
+    private async Task WizLater()
+    {
+        WizId = null;
+        if (Dirty) await Save();
+        Toasts.Show("Interview saved. Use Continue new requirement to pick it up again.");
+    }
+
+    private void WizDiscard()
+    {
+        if (Wiz is { } iv) D!.Interviews.Remove(iv);
+        WizId = null;
+        Touch();
+        Toasts.Show("Interview discarded. Save to make it final.");
+    }
+
     // ---- save
     private async Task Save()
     {
@@ -452,6 +569,7 @@
             fresh.VvMethods = D.VvMethods;
             fresh.VvActivities = D.VvActivities;
             fresh.Scraps = D.Scraps;
+            fresh.Interviews = D.Interviews;
             await Store.UpdateAsync(Copy.Deep(fresh));
             var sel = Sel;
             await Load();

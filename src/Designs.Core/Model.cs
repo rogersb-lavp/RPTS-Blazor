@@ -52,6 +52,8 @@ public sealed class Design
     public List<VvActivity> VvActivities { get; set; } = [];
     /// <summary>Scraps of notes, waiting to be pieced together into requirements.</summary>
     public List<Scrap> Scraps { get; set; } = [];
+    /// <summary>Requirement interviews: the wizard's questions and the answers given, step by step.</summary>
+    public List<Interview> Interviews { get; set; } = [];
 }
 
 public sealed class ResearchNote
@@ -92,6 +94,10 @@ public sealed class Requirement
     public bool Verified { get; set; }
     /// <summary>How it was shown to be met when verified by hand.</summary>
     public string VerifiedBy { get; set; } = "";
+    /// <summary>The interview this came from, with the wizard step's text and the answer given.</summary>
+    public int? InterviewId { get; set; }
+    public string Question { get; set; } = "";
+    public string Answer { get; set; } = "";
 }
 
 /// <summary>A folder or a document in the requirements tree.</summary>
@@ -355,3 +361,28 @@ public sealed record SnapBomLine(string RefDes, string PartNumber, string Mpn, s
 
 /// <summary>A file pinned to the exact version that was released.</summary>
 public sealed record SnapFile(int FileId, FileKind Kind, string Name, int Version, string FileName, long Size);
+
+public enum InterviewStatus { InProgress, Done }
+
+/// <summary>One run of the "Create new requirement" wizard.</summary>
+public sealed class Interview
+{
+    public int Id { get; set; }
+    public DateTime Started { get; set; } = DateTime.Now;
+    public DateTime? Finished { get; set; }
+    public string By { get; set; } = "";
+    public InterviewStatus Status { get; set; }
+    /// <summary>The step the person was on, so an unfinished interview picks up where it stopped.</summary>
+    public int Step { get; set; }
+    public List<InterviewAnswer> Answers { get; set; } = [];
+}
+
+/// <summary>A wizard step as it was asked, and what was answered. The question text is stored, not just its key,
+/// so the record still reads right if the wizard's wording changes later.</summary>
+public sealed class InterviewAnswer
+{
+    public string StepKey { get; set; } = "";
+    public string Section { get; set; } = "";
+    public string Question { get; set; } = "";
+    public string Answer { get; set; } = "";
+}

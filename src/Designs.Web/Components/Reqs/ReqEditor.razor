@@ -47,6 +47,14 @@
             <div class="field wide"><label>Rationale</label><textarea class="input" rows="2" @bind="R.Rationale" @bind:after="Changed" placeholder="Why it's needed"></textarea></div>
         </div>
 
+        @if (R.Question.Length > 0)
+        {
+            <h3 class="sub-h">From the requirement interview</h3>
+            <div class="rq-qa">
+                <div><span class="rq-qa-k">Asked</span> @R.Question</div>
+                <div><span class="rq-qa-k">Answered</span> @R.Answer</div>
+            </div>
+        }
         @if (Sources.Count > 0)
         {
             <h3 class="sub-h">Pieced together from</h3>
