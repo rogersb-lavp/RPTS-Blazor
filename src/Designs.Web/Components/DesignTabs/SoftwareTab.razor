@@ -50,6 +50,17 @@
                 {
                     <p class="err">There's no branch called @Branch. Branches: @string.Join(", ", g.Branches.Take(12)).</p>
                 }
+                @if (g.Runs.Count > 0)
+                {
+                    <h3 class="gh-sub">Builds and tests (GitHub Actions)</h3>
+                    <ul class="gh-rel">
+                        @foreach (var run in g.Runs)
+                        {
+                            var css = run.Conclusion switch { "success" => "pass", "failure" or "timed_out" => "fail", _ => "none" };
+                            <li><span class="chk @css">@(run.Conclusion.Length > 0 ? run.Conclusion : run.Status)</span><a href="@run.Url" target="_blank" rel="noopener">@run.Name</a> <span class="muted mono">@run.Sha</span> <span class="muted">@run.When.ToString("MMM d, h:mm tt")</span></li>
+                        }
+                    </ul>
+                }
                 <h3 class="gh-sub">Latest commits on @Branch</h3>
                 @if (g.Commits.Count == 0)
                 {

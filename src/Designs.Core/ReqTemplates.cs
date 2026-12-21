@@ -53,6 +53,16 @@ public static class ReqTemplates
                 F("3 Verification", ("Software_Tests", "SWT")),
                 F("9 Company Standards", ("Coding_Standards", "CSS")),
             ]),
+        new("do178", "Airborne software (DO-178C)",
+            "The DO-178C chain: system requirements allocated to software, high-level requirements, low-level requirements, derived ones flagged for the safety assessment, and the verification cases.",
+            [
+                F("1 System Requirements Allocated to Software", ("System_Requirements", "SYS")),
+                F("2 High-Level Requirements", ("High_Level_Requirements", "HLR")),
+                F("3 Low-Level Requirements", ("Low_Level_Requirements", "LLR")),
+                F("4 Derived Requirements", ("Derived_Requirements", "DER")),
+                F("5 Verification", ("Test_Cases_and_Procedures", "TC")),
+                F("9 Standards", ("Software_Coding_Standard", "SCS"), ("Software_Design_Standard", "SDS")),
+            ]),
     ];
 
     /// <summary>True when the tree is still the starting one: a single folder with an empty or single document.</summary>

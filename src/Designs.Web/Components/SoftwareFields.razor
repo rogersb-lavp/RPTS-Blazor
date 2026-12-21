@@ -44,6 +44,46 @@
         </div>
     </div>
 }
+@if (Section is "" or "how")
+{
+    <div class="form-grid" style="margin-top:4px">
+        <div class="field">
+            <label>Built to a safety standard</label>
+            <select class="input" value="@S.Standard" @onchange="PickStandard">
+                <option value="">None</option>
+                @foreach (var st in Certification.Standards)
+                {
+                    <option value="@st.Name">@st.Name · @st.Field</option>
+                }
+            </select>
+        </div>
+        @if (Certification.Find(S.Standard) is { } std)
+        {
+            <div class="field">
+                <label>@std.LevelName</label>
+                <select class="input" @bind="S.Level" @bind:after="Changed">
+                    <option value="">Choose…</option>
+                    @foreach (var l in std.Levels) { <option value="@l">@l</option> }
+                </select>
+                @if (S.Level.Length > 0)
+                {
+                    var r = Certification.Rules(S.Standard, S.Level);
+                    <div class="muted mat-note">@(std.Name == "DO-178C" ? $"Failure effect: {r.Failure}. " : "")Coverage: @r.Coverage.@(r.Robustness ? " Robustness tests required." : "")@(r.Independence ? " Independent verification." : "")</div>
+                }
+            </div>
+        }
+        <div class="field">
+            <label>Coding standard</label>
+            <input class="input" list="sw-cs-@Uid" @bind="S.CodingStandard" @bind:after="Changed" placeholder="e.g. MISRA C:2012" />
+            <datalist id="sw-cs-@Uid">@foreach (var x in Certification.CodingStandards) { <option value="@x"></option> }</datalist>
+        </div>
+        <div class="field">
+            <label>Unit test framework</label>
+            <input class="input" list="sw-tf-@Uid" @bind="S.TestFramework" @bind:after="Changed" placeholder="e.g. GoogleTest" />
+            <datalist id="sw-tf-@Uid">@foreach (var x in Certification.TestFrameworks) { <option value="@x"></option> }</datalist>
+        </div>
+    </div>
+}
 @if (Section is "" or "output")
 {
     <div class="form-grid">
@@ -160,6 +200,18 @@
             if (S.Language.Length == 0) S.Language = t.Languages[0];
             if (S.Output.Length > 0 && !t.Outputs.Contains(S.Output)) S.Output = "";
             if (S.RunsOn.Length > 0 && !t.RunsOn.Contains(S.RunsOn)) S.RunsOn = "";
+        }
+        await Changed();
+    }
+
+    private async Task PickStandard(ChangeEventArgs e)
+    {
+        S.Standard = e.Value?.ToString() ?? "";
+        if (Certification.Find(S.Standard) is { } std && !std.Levels.Contains(S.Level)) S.Level = "";
+        if (S.Standard == "DO-178C")
+        {
+            if (S.CodingStandard.Length == 0 && S.Language is "C" or "C++") S.CodingStandard = S.Language == "C" ? "MISRA C:2012" : "MISRA C++:2023";
+            if (S.TestFramework.Length == 0) S.TestFramework = S.Language is "C" or "C++" ? "GoogleTest" : "";
         }
         await Changed();
     }

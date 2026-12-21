@@ -25,6 +25,14 @@ public sealed class SoftwareProfile
     public string RunCommand { get; set; } = "";
     /// <summary>A hardware design it runs on or talks to, if any.</summary>
     public int? HardwareDesignId { get; set; }
+    /// <summary>The safety standard it's built to, e.g. "DO-178C"; empty for none.</summary>
+    public string Standard { get; set; } = "";
+    /// <summary>The software level under that standard, e.g. "A" (DO-178C DAL A–E).</summary>
+    public string Level { get; set; } = "";
+    /// <summary>The coding standard, e.g. "MISRA C:2012".</summary>
+    public string CodingStandard { get; set; } = "";
+    /// <summary>The unit test framework, e.g. "GoogleTest".</summary>
+    public string TestFramework { get; set; } = "";
 }
 
 public sealed record Toolchain(string Name, string[] Languages, string[] Outputs, string[] RunsOn);

@@ -362,6 +362,14 @@
         <SoftwareTab D="D" Hardware="HardwareList" Dirty="Dirty" OnChange="Touch" />
         break;
 
+    case "testing":
+        <TestingTab D="D" Me="@Me" OnChange="Touch" />
+        break;
+
+    case "cert":
+        <CertificationTab D="D" OnChange="Touch" />
+        break;
+
     case "print":
         <Part3DTab D="D" Others="OtherDesigns" OnChange="Touch" OnFiles='() => Tab = "files"' />
         break;
@@ -621,8 +629,10 @@
     [
         new("overview", "Overview", 0),
         new("software", "Software", 0),
-        new("notes", "Research notes", D!.Notes.Count),
-        new("reqs", "Requirements", D.Requirements.Count),
+        new("reqs", "Requirements", D!.Requirements.Count),
+        new("testing", "Testing", TestResults.Latest(D)?.Failed ?? 0),
+        .. (D.Software.Standard.Length > 0 ? new[] { new TabInfo("cert", D.Software.Standard, 0) } : []),
+        new("notes", "Research notes", D.Notes.Count),
         new("talk", "Conversations", D.Conversations.Count),
         new("files", "Files", FileCount),
         new("tasks", "Tasks", D.Tasks.Count),

@@ -49,6 +49,8 @@ public sealed class DesignsDbContext(DbContextOptions<DesignsDbContext> options)
             Json(e.Property(x => x.Software));
             Json(e.Property(x => x.Parameters));
             Json(e.Property(x => x.Print));
+            Json(e.Property(x => x.TestRuns));
+            Json(e.Property(x => x.TestLinks));
         });
 
         b.Entity<Part>(e =>

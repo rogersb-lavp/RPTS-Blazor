@@ -90,7 +90,7 @@ public static class DesignsStorage
         (string Col, string Default)[] designColumns =
         [
             ("ReqNodes", "[]"), ("VvMethods", "[]"), ("VvActivities", "[]"), ("Scraps", "[]"), ("Interviews", "[]"),
-            ("Kind", "Hardware"), ("Software", "{}"), ("Parameters", "[]"), ("Print", "{}"),
+            ("Kind", "Hardware"), ("Software", "{}"), ("Parameters", "[]"), ("Print", "{}"), ("TestRuns", "[]"), ("TestLinks", "[]"),
         ];
         var sqlServer = db.Database.ProviderName?.Contains("SqlServer") == true;
         var conn = db.Database.GetDbConnection();

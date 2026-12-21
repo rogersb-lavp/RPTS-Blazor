@@ -47,6 +47,29 @@
             <div class="field wide"><label>Rationale</label><textarea class="input" rows="2" @bind="R.Rationale" @bind:after="Changed" placeholder="Why it's needed"></textarea></div>
         </div>
 
+        @if (Design.Kind == ProjectKind.Software)
+        {
+            <h3 class="sub-h">Code and tests</h3>
+            <div class="field">
+                <label>Where the code does it <span class="muted" style="font-weight:500">(one per line, e.g. src/crc8.c: crc8())</span></label>
+                <textarea class="input mono" rows="2" @bind="R.Code" @bind:after="Changed" placeholder="src/crc8.c: crc8()"></textarea>
+            </div>
+            var tests = TestResults.ByRequirement(Design).GetValueOrDefault(R.Id) ?? [];
+            @if (tests.Count == 0)
+            {
+                <p class="muted" style="font-size:12.5px;margin:4px 0 10px">No test in the latest run verifies it. Put <span class="mono">@R.Identifier.Replace("-", "_")</span> in a test's name, or link one on the Testing tab.</p>
+            }
+            else
+            {
+                <ul class="gh-rel" style="margin:4px 0 10px">
+                    @foreach (var (c, robust) in tests)
+                    {
+                        <li><span class="chk @(c.Outcome == TestOutcome.Passed ? "pass" : c.Outcome == TestOutcome.Failed ? "fail" : "none")">@c.Outcome</span><span class="mono" style="font-size:12.5px">@c.FullName</span>@(robust ? " · robustness" : "")</li>
+                    }
+                </ul>
+            }
+        }
+
         <h3 class="sub-h">Automatic check</h3>
         @if (R.Check is null)
         {

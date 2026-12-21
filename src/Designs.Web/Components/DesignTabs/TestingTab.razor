@@ -1,0 +1,210 @@
+@inject Toasts Toasts
+
+@* Imported test results and coverage: what ran, what failed, which requirements each test verifies. *@
+
+<section class="panel" style="margin-bottom:16px">
+    <div class="panel-head"><h2>Import results</h2><span class="aside">From your test runner or CI, after each run</span></div>
+    <div class="panel-body">
+        <div class="upload-row">
+            <div class="field grow">
+                <label>Version or commit tested</label>
+                <input class="input" @bind="Version" @bind:event="oninput" placeholder="e.g. 1.2.0 or a1b2c3d" />
+            </div>
+            <div class="field">
+                <label>Result files (pick one or several)</label>
+                <InputFile class="input" multiple accept=".xml,.trx" OnChange="Import" />
+            </div>
+        </div>
+        <details class="params-help">
+            <summary>How to make these files</summary>
+            <ul class="fmt-list">
+                <li><b>GoogleTest (C/C++):</b> run the test program with <span class="mono">--gtest_output=xml:results.xml</span>.</li>
+                <li><b>Coverage for C/C++:</b> build with <span class="mono">--coverage</span>, run the tests, then <span class="mono">gcovr --cobertura coverage.xml</span>. Lines are statement coverage, branches are decision coverage.</li>
+                <li><b>.NET (xUnit, NUnit, MSTest):</b> <span class="mono">dotnet test --logger trx</span>; coverage with <span class="mono">--collect:"XPlat Code Coverage"</span> (Cobertura).</li>
+                <li><b>Python:</b> <span class="mono">pytest --junitxml=results.xml --cov --cov-report=xml</span>.</li>
+                <li><b>Tie a test to a requirement</b> by putting its ID in the test's name, like <span class="mono">LLR_002_RejectsNullBuffer</span>, or set it by hand below. Names with words like Invalid, Bad, Overflow, Reject or Robust count as robustness tests.</li>
+            </ul>
+        </details>
+    </div>
+</section>
+
+@if (D.TestRuns.Count == 0)
+{
+    <div class="empty"><h3>No results yet</h3><p>Import a JUnit XML, Visual Studio .trx or Cobertura coverage file to see what passed, what failed and what each test covers.</p></div>
+}
+else
+{
+    var run = TestResults.Latest(D);
+    var cov = TestResults.LatestCoverage(D);
+    <div class="dials four" style="margin-bottom:16px">
+        <div class="stat-tile"><b class="num">@(run?.Cases.Count ?? 0)</b><span>tests in the latest run</span></div>
+        <div class="stat-tile @(run?.Failed > 0 ? "bad" : "good")"><b class="num">@(run?.Failed ?? 0)</b><span>failing</span></div>
+        <div class="stat-tile"><b class="num">@(cov is null ? "—" : cov.LineRate.ToString("P0"))</b><span>lines covered (statement)</span></div>
+        <div class="stat-tile"><b class="num">@(cov?.BranchRate is { } br ? br.ToString("P0") : "—")</b><span>branches covered (decision)</span></div>
+    </div>
+
+    <section class="panel" style="margin-bottom:16px">
+        <div class="panel-head"><h2>Runs</h2></div>
+        <div class="panel-body">
+            <table class="data compact">
+                <thead><tr><th>Imported</th><th>Version</th><th>From</th><th class="right">Passed</th><th class="right">Failed</th><th class="right">Skipped</th><th class="right">Lines</th><th class="right">Branches</th><th></th></tr></thead>
+                <tbody>
+                    @foreach (var r in Enumerable.Reverse(D.TestRuns).Take(15))
+                    {
+                        <tr>
+                            <td style="font-size:13px">@r.Imported.ToString("MMM d, h:mm tt")<div class="muted">@r.ImportedBy</div></td>
+                            <td class="mono">@r.Version</td>
+                            <td style="font-size:12.5px">@r.Format<div class="muted mono">@r.Source</div></td>
+                            <td class="right num">@(r.Cases.Count == 0 ? "" : r.Passed)</td>
+                            <td class="right num @(r.Failed > 0 ? "bad-text" : "")">@(r.Cases.Count == 0 ? "" : r.Failed)</td>
+                            <td class="right num">@(r.Cases.Count == 0 ? "" : r.Skipped)</td>
+                            <td class="right num">@(r.Coverage is { } c ? c.LineRate.ToString("P1") : "")</td>
+                            <td class="right num">@(r.Coverage?.BranchRate is { } b ? b.ToString("P1") : "")</td>
+                            <td><button class="btn ghost icon" title="Remove this run" aria-label="Remove run" @onclick="() => Remove(r)"><Icon Name="trash" Size="15" /></button></td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </section>
+
+    @if (run is not null)
+    {
+        <section class="panel" style="margin-bottom:16px">
+            <div class="panel-head">
+                <h2>Tests in the latest run</h2>
+                <div class="seg" role="group" aria-label="Show">
+                    @foreach (var f in new[] { "Failing", "Not linked", "All" })
+                    {
+                        <button class="@(Show == f ? "on" : "")" @onclick="() => Show = f">@f</button>
+                    }
+                </div>
+            </div>
+            <div class="panel-body">
+                <div class="table-wrap">
+                    <table class="data edit compact">
+                        <thead><tr><th style="width:80px">Result</th><th>Test</th><th style="width:240px">Verifies</th><th style="width:110px">Robustness</th></tr></thead>
+                        <tbody>
+                            @foreach (var c in Cases(run).Take(500))
+                            {
+                                var reqs = TestResults.Verifies(D, c);
+                                var link = TestResults.Link(D, c);
+                                <tr>
+                                    <td><span class="chk @(c.Outcome switch { TestOutcome.Passed => "pass", TestOutcome.Failed => "fail", _ => "none" })">@c.Outcome</span></td>
+                                    <td>
+                                        <span class="mono" style="font-size:12.5px">@c.FullName</span>
+                                        @if (c.Message.Length > 0) { <div class="err" style="font-size:12px">@c.Message</div> }
+                                    </td>
+                                    <td>
+                                        <input class="input cell mono" value="@string.Join(", ", reqs.Select(r => r.Identifier))" @onchange="e => SetReqs(c, e.Value?.ToString())" placeholder="e.g. LLR-002" aria-label="Requirements it verifies" />
+                                        @if (link is { Requirements.Count: > 0 }) { <div class="muted" style="font-size:11.5px">set by hand</div> }
+                                    </td>
+                                    <td>
+                                        <label class="check"><input type="checkbox" checked="@TestResults.IsRobust(D, c)" @onchange="e => SetRobust(c, e.Value is true)" /> Robust</label>
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+                @if (Cases(run).Count() > 500) { <p class="muted">Showing the first 500.</p> }
+            </div>
+        </section>
+    }
+
+    @if (cov is { Files.Count: > 0 })
+    {
+        <section class="panel">
+            <div class="panel-head"><h2>Coverage by file</h2><span class="aside">Least covered first</span></div>
+            <div class="panel-body">
+                <table class="data compact">
+                    <thead><tr><th>File</th><th style="width:260px">Lines (statement)</th><th style="width:120px" class="right">Branches (decision)</th></tr></thead>
+                    <tbody>
+                        @foreach (var f in cov.Files.Take(200))
+                        {
+                            <tr>
+                                <td class="mono" style="font-size:12.5px">@f.File</td>
+                                <td><div class="cov-bar"><span style="width:@((f.LineRate * 100).ToString("0.#", System.Globalization.CultureInfo.InvariantCulture))%" class="@(f.LineRate >= 0.999 ? "full" : f.LineRate >= 0.8 ? "ok" : "low")"></span><b>@f.LineRate.ToString("P0")</b></div></td>
+                                <td class="right num">@(f.BranchRate is { } b ? b.ToString("P0") : "—")</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </section>
+    }
+}
+
+@code {
+    [Parameter, EditorRequired] public Design D { get; set; } = default!;
+    [Parameter] public string Me { get; set; } = "";
+    [Parameter] public EventCallback OnChange { get; set; }
+
+    private string Version = "", Show = "Failing";
+
+    protected override void OnParametersSet()
+    {
+        if (Show == "Failing" && TestResults.Latest(D) is { Failed: 0 }) Show = "All";
+    }
+
+    private IEnumerable<TestCaseResult> Cases(TestRun run) => Show switch
+    {
+        "Failing" => run.Cases.Where(c => c.Outcome == TestOutcome.Failed),
+        "Not linked" => run.Cases.Where(c => TestResults.Verifies(D, c).Count == 0),
+        _ => run.Cases,
+    };
+
+    private async Task Import(InputFileChangeEventArgs e)
+    {
+        var runs = new List<TestRun>();
+        foreach (var f in e.GetMultipleFiles(10))
+        {
+            try
+            {
+                using var r = new StreamReader(f.OpenReadStream(50 * 1024 * 1024));
+                var (run, problem) = TestResults.Read(f.Name, await r.ReadToEndAsync());
+                if (run is null) { Toasts.Show(problem ?? $"Couldn't read {f.Name}.", error: true); continue; }
+                runs.Add(run);
+            }
+            catch (IOException) { Toasts.Show($"{f.Name} is over 50 MB.", error: true); }
+        }
+        if (runs.Count == 0) return;
+        var merged = TestResults.Merge(runs);
+        merged.Imported = DateTime.Now;
+        merged.ImportedBy = Me;
+        if (Version.Trim().Length > 0) merged.Version = Version.Trim();
+        D.TestRuns.Add(merged);
+        Ids.FillAll(D);
+        Show = merged.Failed > 0 ? "Failing" : "All";
+        Toasts.Show(merged.Cases.Count > 0 ? $"Imported {merged.Cases.Count} tests: {merged.Passed} passed, {merged.Failed} failed. Save to keep them." : "Imported the coverage report. Save to keep it.");
+        await OnChange.InvokeAsync();
+    }
+
+    private TestLink LinkFor(TestCaseResult c)
+    {
+        var l = TestResults.Link(D, c);
+        if (l is null) { l = new TestLink { Test = c.FullName }; D.TestLinks.Add(l); Ids.FillAll(D); }
+        return l;
+    }
+
+    private async Task SetReqs(TestCaseResult c, string? text)
+    {
+        var ids = (text ?? "").Split([',', ' ', ';'], StringSplitOptions.RemoveEmptyEntries).ToList();
+        var unknown = ids.Where(i => D.Requirements.All(r => !r.Identifier.Equals(i, StringComparison.OrdinalIgnoreCase))).ToList();
+        if (unknown.Count > 0) Toasts.Show($"No requirement called {string.Join(", ", unknown)}.", error: true);
+        LinkFor(c).Requirements = ids.Except(unknown).ToList();
+        await OnChange.InvokeAsync();
+    }
+
+    private async Task SetRobust(TestCaseResult c, bool robust)
+    {
+        LinkFor(c).Robust = robust;
+        await OnChange.InvokeAsync();
+    }
+
+    private async Task Remove(TestRun r)
+    {
+        D.TestRuns.Remove(r);
+        await OnChange.InvokeAsync();
+    }
+}

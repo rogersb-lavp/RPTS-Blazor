@@ -32,6 +32,10 @@ public sealed class Design
     public PrintProfile Print { get; set; } = new();
     /// <summary>Named numbers (supply voltage, current, mass…) that requirements are checked against.</summary>
     public List<Parameter> Parameters { get; set; } = [];
+    /// <summary>Imported test results (unit tests, robustness tests, coverage), newest last.</summary>
+    public List<TestRun> TestRuns { get; set; } = [];
+    /// <summary>Requirement links and robustness marks set by hand for test cases, by test name.</summary>
+    public List<TestLink> TestLinks { get; set; } = [];
     public string Summary { get; set; } = "";
     public string Revision { get; set; } = "A";
     public Stage Stage { get; set; } = Stage.Concept;
@@ -111,6 +115,8 @@ public sealed class Requirement
     public string Answer { get; set; } = "";
     /// <summary>An automatic check against one of the design's parameters, e.g. P_total ≤ 2.5 W.</summary>
     public ReqCheck? Check { get; set; }
+    /// <summary>Where the code does it: "src/crc.c: crc8()", one per line (the code end of the trace).</summary>
+    public string Code { get; set; } = "";
 }
 
 /// <summary>A folder or a document in the requirements tree.</summary>

@@ -79,5 +79,7 @@ public static class Ids
         Fill(d.Scraps, x => x.Id, (x, v) => x.Id = v);
         Fill(d.Interviews, x => x.Id, (x, v) => x.Id = v);
         Fill(d.Parameters, x => x.Id, (x, v) => x.Id = v);
+        Fill(d.TestRuns, x => x.Id, (x, v) => x.Id = v);
+        Fill(d.TestLinks, x => x.Id, (x, v) => x.Id = v);
     }
 }

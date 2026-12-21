@@ -7,10 +7,11 @@ using Microsoft.Extensions.Caching.Memory;
 namespace Designs.Web.Services;
 
 public sealed record GhCommit(string Sha, string Message, string Author, DateTime When, string Url);
+public sealed record GhRun(string Name, string Status, string Conclusion, string Sha, DateTime When, string Url);
 public sealed record GhRelease(string Tag, string Name, DateTime When, string Url, bool Draft, bool Pre);
 public sealed record GhRepo(
     string FullName, string Description, string Url, string DefaultBranch, bool Private, DateTime? Pushed,
-    int OpenIssues, string Language, List<string> Branches, List<GhCommit> Commits, List<GhRelease> Releases);
+    int OpenIssues, string Language, List<string> Branches, List<GhCommit> Commits, List<GhRelease> Releases, List<GhRun> Runs);
 
 /// <summary>Result of a GitHub call: the value, or a plain-words reason it didn't work.</summary>
 public sealed record GhResult<T>(T? Value, string? Problem);
@@ -75,9 +76,16 @@ public sealed class GitHubService(IHttpClientFactory http, IMemoryCache cache, I
                             x.TryGetProperty("published_at", out var p) && p.ValueKind == JsonValueKind.String ? p.GetDateTime().ToLocalTime() : default,
                             Str(x, "html_url"), x.TryGetProperty("draft", out var d) && d.GetBoolean(), x.TryGetProperty("prerelease", out var pr) && pr.GetBoolean()));
 
+            var runs = new List<GhRun>();
+            using (var res = await c.GetAsync($"repos/{owner}/{repo}/actions/runs?branch={Uri.EscapeDataString(b)}&per_page=6", ct))
+                if (res.IsSuccessStatusCode)
+                    foreach (var x in JsonDocument.Parse(await res.Content.ReadAsStringAsync(ct)).RootElement.GetProperty("workflow_runs").EnumerateArray())
+                        runs.Add(new(Str(x, "name"), Str(x, "status"), Str(x, "conclusion"), Str(x, "head_sha") is { Length: >= 7 } sh ? sh[..7] : "",
+                            x.TryGetProperty("created_at", out var ca) && ca.ValueKind == JsonValueKind.String ? ca.GetDateTime().ToLocalTime() : default, Str(x, "html_url")));
+
             r = new(new GhRepo(Str(j, "full_name"), Str(j, "description"), Str(j, "html_url"), def, j.TryGetProperty("private", out var pv) && pv.GetBoolean(),
                 j.TryGetProperty("pushed_at", out var pa) && pa.ValueKind == JsonValueKind.String ? pa.GetDateTime().ToLocalTime() : null,
-                j.TryGetProperty("open_issues_count", out var oi) ? oi.GetInt32() : 0, Str(j, "language"), branches, commits, releases), null);
+                j.TryGetProperty("open_issues_count", out var oi) ? oi.GetInt32() : 0, Str(j, "language"), branches, commits, releases, runs), null);
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException)
         {

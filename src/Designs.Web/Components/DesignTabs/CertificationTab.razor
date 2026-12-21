@@ -1,0 +1,143 @@
+@inject IJSRuntime JS
+@inject NavigationManager Nav
+
+@* The certification view for a project built to a safety standard: what the level asks for, the objectives
+   the tracker can see evidence for, and the trace chain with its gaps. *@
+
+@{
+    var std = Certification.Find(D.Software.Standard);
+    var rules = Certification.Rules(D.Software.Standard, D.Software.Level);
+    var rows = Certification.Trace(D);
+    var gaps = rows.Count(r => r.Gaps.Count > 0);
+    var layers = rows.GroupBy(r => r.Layer).ToDictionary(g => g.Key, g => g.Count());
+}
+
+@if (std is null)
+{
+    <div class="empty"><h3>No safety standard chosen</h3><p>Pick one (DO-178C and others) on the Software tab, under "Built to a safety standard".</p></div>
+}
+else
+{
+    <div class="dials four" style="margin-bottom:16px">
+        <div class="stat-tile"><b>@std.Name @(D.Software.Level.Length > 0 ? D.Software.Level : "—")</b><span>@std.LevelName@(std.Name == "DO-178C" && D.Software.Level.Length > 0 ? $" · {rules.Failure}" : "")</span></div>
+        <div class="stat-tile"><b class="num">@rows.Count</b><span>@string.Join(", ", layers.Select(kv => $"{kv.Value} {kv.Key.ToLowerInvariant()}"))</span></div>
+        <div class="stat-tile @(gaps > 0 ? "bad" : "good")"><b class="num">@gaps</b><span>requirements with gaps</span></div>
+        <div class="stat-tile"><b style="font-size:16px">@rules.Coverage</b><span>structural coverage this level needs</span></div>
+    </div>
+
+    @if (D.Software.Level.Length == 0)
+    {
+        <div class="notice warn" style="margin-bottom:14px">Choose the @std.LevelName on the Software tab: it decides which objectives apply.</div>
+    }
+    @if (!D.ReqNodes.Any(n => n.Prefix is "HLR" or "LLR"))
+    {
+        <div class="rq-hint" style="margin-bottom:14px">
+            <div><b>No high-level and low-level requirement documents yet.</b> Set up the DO-178C folders (system, high-level, low-level, derived, test cases, standards) so the trace chain has its layers.</div>
+            <button class="btn sm" @onclick="SetUpFolders">Set up DO-178C folders</button>
+        </div>
+    }
+
+    <div class="sw-grid">
+        <section class="panel">
+            <div class="panel-head"><h2>Objectives</h2><span class="aside">From DO-178C Annex A, where the tracker can see the evidence</span></div>
+            <div class="panel-body">
+                <ul class="obj-list">
+                    @foreach (var o in Certification.Objectives(D))
+                    {
+                        <li>
+                            <span class="ref">@o.Ref</span>
+                            <span class="mark @(o.Met switch { true => "yes", false => "no", _ => "open" })">@(o.Met switch { true => "✓", false => "✗", _ => "?" })</span>
+                            <span>@o.Text<div class="muted" style="font-size:12.5px">@o.Evidence</div></span>
+                        </li>
+                    }
+                </ul>
+                <p class="muted" style="font-size:12.5px;margin:10px 0 0">
+                    This tracks evidence; it doesn't certify anything. Planning documents (PSAC, SDP, SVP, SCMP, SQAP), reviews, tool qualification
+                    and the authority's acceptance are still yours to do. Level @rules.Level has @rules.Objectives objectives in all.
+                </p>
+            </div>
+        </section>
+
+        <section class="panel">
+            <div class="panel-head"><h2>What level @rules.Level asks of testing</h2></div>
+            <div class="panel-body">
+                <ul class="fmt-list">
+                    <li><b>Requirements-based tests:</b> every high-level and low-level requirement has tests showing the code does what it says.</li>
+                    <li><b>Robustness tests</b>@(rules.Robustness ? "" : " (good practice, not required at this level)"): bad and out-of-range inputs, failures and timing, to show it can't be made to break a rule.</li>
+                    <li><b>Structural coverage:</b> @rules.Coverage. Coverage found by requirements-based tests only; any code they don't reach is either missing a requirement, dead code to remove, or deactivated code to justify.</li>
+                    @if (rules.Mcdc)
+                    {
+                        <li><b>MC/DC:</b> each condition in a decision shown to change the outcome on its own. Free tools (gcov) can't measure it; a qualified tool (VectorCAST, LDRA, Rapita) can, and its report goes on the Files tab.</li>
+                    }
+                    @if (rules.Independence)
+                    {
+                        <li><b>Independence:</b> the person verifying isn't the one who wrote it. Use change request sign-offs to record who reviewed.</li>
+                    }
+                    <li><b>Coding standard:</b> @(D.Software.CodingStandard.Length > 0 ? D.Software.CodingStandard : "none chosen yet"), checked by a static analyzer (e.g. cppcheck with its MISRA add-on, or a commercial one).</li>
+                </ul>
+            </div>
+        </section>
+    </div>
+
+    <section class="panel" style="margin-top:16px">
+        <div class="panel-head">
+            <h2>Trace matrix</h2>
+            <div style="display:flex;gap:8px;align-items:center">
+                <label class="check"><input type="checkbox" @bind="GapsOnly" /> Gaps only</label>
+                <button class="btn sm" @onclick="Export"><Icon Name="download" Size="14" /> Export CSV</button>
+            </div>
+        </div>
+        <div class="panel-body">
+            @if (rows.Count == 0)
+            {
+                <p class="muted">No requirements yet. Write them in the requirements workspace.</p>
+            }
+            else
+            {
+                <div class="table-wrap">
+                    <table class="data trace">
+                        <thead><tr><th style="width:120px">Requirement</th><th style="min-width:260px">Text</th><th style="width:110px">Up</th><th style="width:110px">Down</th><th style="width:180px">Code</th><th style="width:150px">Tests</th><th style="width:150px">Robustness</th><th style="width:190px">Gaps</th></tr></thead>
+                        <tbody>
+                            @foreach (var r in rows.Where(r => !GapsOnly || r.Gaps.Count > 0))
+                            {
+                                <tr class="@(r.Gaps.Count == 0 ? "clean" : "gappy")">
+                                    <td><a class="rq-id" href="/requirements?design=@D.Id">@r.Req.Identifier</a><div class="layer-tag">@r.Layer</div></td>
+                                    <td>@r.Req.Text</td>
+                                    <td><div class="ids">@foreach (var p in r.Parents) { <span class="mono">@p.Identifier</span> }</div></td>
+                                    <td><div class="ids">@foreach (var c in r.Children) { <span class="mono">@c.Identifier</span> }</div></td>
+                                    <td class="mono" style="font-size:12px">@foreach (var c in r.Code) { <div>@c</div> }</td>
+                                    <td>@Results(r.Normal)</td>
+                                    <td>@Results(r.Robust)</td>
+                                    <td>@foreach (var g in r.Gaps) { <span class="gap">@Certification.GapText(g)</span> }</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+        </div>
+    </section>
+}
+
+@code {
+    [Parameter, EditorRequired] public Design D { get; set; } = default!;
+    [Parameter] public EventCallback OnChange { get; set; }
+    private bool GapsOnly;
+
+    private RenderFragment Results(List<TestCaseResult> cases) => __builder =>
+    {
+        if (cases.Count == 0) { <span class="muted">—</span> return; }
+        var fail = cases.Count(c => c.Outcome == TestOutcome.Failed);
+        var pass = cases.Count(c => c.Outcome == TestOutcome.Passed);
+        <span class="chk @(fail > 0 ? "fail" : pass == cases.Count ? "pass" : "none")" title="@string.Join("\n", cases.Select(c => $"{c.Outcome}: {c.FullName}"))">@(fail > 0 ? $"✗ {fail} of {cases.Count} fail" : $"✓ {pass} of {cases.Count}")</span>
+    };
+
+    private async Task SetUpFolders()
+    {
+        ReqTemplates.Apply(D, ReqTemplates.All.First(t => t.Key == "do178"));
+        await OnChange.InvokeAsync();
+    }
+
+    private async Task Export() =>
+        await JS.InvokeVoidAsync("kit.download", $"{D.Number} trace matrix {DateTime.Today:yyyy-MM-dd}.csv", "text/csv", Certification.TraceCsv(D));
+}
