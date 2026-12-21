@@ -48,7 +48,27 @@ function show(frame, svgText) {
   panZoom(frame, inner);
 }
 
+function loadScript(src) {
+  return new Promise((ok, fail) => {
+    const s = document.createElement('script');
+    s.src = src; s.onload = ok; s.onerror = () => fail(new Error('Couldn\'t load the 3D viewer.'));
+    document.head.appendChild(s);
+  });
+}
+
 window.dtsViewer = {
+  /** Shows an STL, 3MF or OBJ in 3D (loads the 3D viewer the first time). */
+  async model(frame, url, name) {
+    if (!window.dts3d) {
+      frame.innerHTML = '<div class="dv-msg">Loading the 3D viewer…</div>';
+      try { await loadScript('/js/dts-3d.js'); }
+      catch (e) { frame.innerHTML = `<div class="dv-msg err">${e.message}</div>`; return null; }
+    }
+    return window.dts3d.show(frame, url, name);
+  },
+  model3dFit(frame) { window.dts3d?.fit(frame); },
+  model3dZoom(frame, f) { window.dts3d?.zoom(frame, f); },
+  model3dDispose(frame) { window.dts3d?.dispose(frame); },
   /** Draws a Gerber, drill file or zip of them. mode: 'top' | 'bottom' | 'layers'. Returns the layers found. */
   async gerber(frame, url, name, mode) {
     frame.innerHTML = '<div class="dv-msg">Drawing…</div>';

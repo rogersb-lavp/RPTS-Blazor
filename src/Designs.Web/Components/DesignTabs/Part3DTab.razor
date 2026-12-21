@@ -1,0 +1,73 @@
+@inject IFileStore FileStore
+
+@* A 3D part's print settings beside a live 3D view of its newest print model, and its newest G-code ready to send. *@
+
+<div class="p3d-grid">
+    <section class="panel">
+        <div class="panel-head"><h2>The part</h2><span class="aside">Save the design to keep changes.</span></div>
+        <div class="panel-body">
+            <PrintFields P="D.Print" Designs="Others" OnChange="() => OnChange.InvokeAsync()" />
+        </div>
+    </section>
+
+    <div>
+        <section class="panel" style="margin-bottom:16px">
+            <div class="panel-head"><h2>Model</h2>@if (Model is not null) { <span class="aside">Newest print model in the vault</span> }</div>
+            <div class="panel-body">
+                @if (Model is { } m && m.Latest is { } mv)
+                {
+                    <div class="p3d-preview embedded-viewer">
+                        <FileViewer File="m" Version="mv" AutoScroll="false" OnClose="() => OnFiles.InvokeAsync()" />
+                    </div>
+                }
+                else
+                {
+                    <div class="empty" style="margin:0">
+                        <h3>No print model yet</h3>
+                        <p>Model the part (FreeCAD is free), export it as <b>STL</b> or <b>3MF</b>, and add it on the <b>Files</b> tab. It shows here in 3D.</p>
+                        <button class="btn sm" @onclick="() => OnFiles.InvokeAsync()">Go to Files</button>
+                    </div>
+                }
+            </div>
+        </section>
+
+        <section class="panel">
+            <div class="panel-head"><h2>Print it</h2></div>
+            <div class="panel-body">
+                <ol class="fmt-list" style="margin-bottom:12px">
+                    <li>Open the STL or 3MF in @(D.Print.Slicer.Length > 0 ? D.Print.Slicer : "your slicer"), pick @(D.Print.Material.Length > 0 ? D.Print.Material : "the material") and @(D.Print.LayerHeight) layers, and slice it.</li>
+                    <li>Add the G-code it makes on the Files tab (kind G-code), so the exact print job is kept with the part.</li>
+                    <li>Send it to the printer below, or copy it to the printer's SD card or USB stick.</li>
+                </ol>
+                @if (Job is { } j && j.Latest is { } jv)
+                {
+                    <p style="margin:0 0 6px"><b class="mono">@jv.FileName</b> <span class="muted">v@(jv.Number), @jv.Uploaded.ToString("MMM d, h:mm tt")</span></p>
+                    <SendToPrinter File="j" Version="jv" />
+                }
+                else
+                {
+                    <p class="muted" style="margin:0">No G-code in the vault yet.</p>
+                }
+            </div>
+        </section>
+    </div>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public Design D { get; set; } = default!;
+    [Parameter] public IReadOnlyList<Design> Others { get; set; } = [];
+    [Parameter] public int FilesVersion { get; set; }
+    [Parameter] public EventCallback OnChange { get; set; }
+    [Parameter] public EventCallback OnFiles { get; set; }
+
+    private DesignFile? Model, Job;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        var files = await FileStore.ListAsync(D.Id);
+        DesignFile? Newest(Func<DesignFile, bool> ok) => files.Where(ok).OrderByDescending(f => f.Latest?.Uploaded ?? f.Added).FirstOrDefault();
+        Model = Newest(f => f.Kind == FileKind.PrintModel && f.Latest is { } v && FileTypes.For(v.FileName, f.Kind) == ViewAs.Model3D)
+             ?? Newest(f => f.Latest is { } v && FileTypes.For(v.FileName, f.Kind) == ViewAs.Model3D);
+        Job = Newest(f => f.Kind == FileKind.PrintJob || (f.Latest?.FileName.EndsWith(".gcode", StringComparison.OrdinalIgnoreCase) ?? false));
+    }
+}

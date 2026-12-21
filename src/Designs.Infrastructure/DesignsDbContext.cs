@@ -48,6 +48,7 @@ public sealed class DesignsDbContext(DbContextOptions<DesignsDbContext> options)
             e.Property(x => x.Kind).HasConversion<string>().HasMaxLength(20);
             Json(e.Property(x => x.Software));
             Json(e.Property(x => x.Parameters));
+            Json(e.Property(x => x.Print));
         });
 
         b.Entity<Part>(e =>

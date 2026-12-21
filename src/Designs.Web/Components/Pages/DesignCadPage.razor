@@ -32,12 +32,13 @@
 {
     var files = Shown.Where(f => f.DesignId == d.Id).ToList();
     var inWork = Rows.Where(f => f.DesignId == d.Id && f.Revision.Equals(d.Revision, StringComparison.OrdinalIgnoreCase)).ToList();
-    var missing = Labels.ReleaseSet.Where(k => inWork.All(f => f.Kind != k)).ToList();
+    var set = Labels.SetFor(d.Kind);
+    var missing = set.Where(k => inWork.All(f => f.Kind != k)).ToList();
     <section class="panel" style="margin-bottom:16px">
         <div class="panel-head">
             <h2><a href="/designs/@d.Id?tab=files">@d.Number</a> @d.Name</h2>
             <div class="release">
-                @foreach (var k in Labels.ReleaseSet)
+                @foreach (var k in set)
                 {
                     var has = inWork.Any(f => f.Kind == k);
                     <span class="rel @(has ? "has" : "")" title="Rev @d.Revision: @(has ? "present" : "missing")">@(has ? "✓" : "○") @k.Label()</span>

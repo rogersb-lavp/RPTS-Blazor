@@ -1,0 +1,61 @@
+@inject PrinterService Printers
+@inject IBlobStore Blobs
+@inject Toasts Toasts
+
+@* Sends one G-code version to a networked printer (OctoPrint, Klipper/Moonraker, PrusaLink). Asks before starting a print. *@
+
+@if (Printers.Printers.Count == 0)
+{
+    <p class="muted" style="font-size:12.5px;margin:0">
+        <Icon Name="printer" Size="14" /> To send this to a printer from here, add it under <span class="mono">Designs:Printers</span> in the server settings
+        (name, type OctoPrint / Moonraker / PrusaLink, address, API key). Until then, download it and load it in your printer or slicer.
+    </p>
+}
+else
+{
+    <div class="print-send">
+        <Icon Name="printer" Size="15" />
+        <select class="input" @bind="PrinterName" aria-label="Printer">
+            @foreach (var p in Printers.Printers)
+            {
+                <option value="@p.Name">@p.Name (@p.Type)</option>
+            }
+        </select>
+        <button class="btn sm" @onclick="() => Send(false)" disabled="@Busy">Upload only</button>
+        <button class="btn primary sm" @onclick="() => AskStart = true" disabled="@Busy">Upload and print</button>
+    </div>
+}
+
+<ConfirmDialog Open="AskStart" OpenChanged="v => AskStart = v" Title="Start printing?" ConfirmText="Start the print" OnConfirm="() => Send(true)">
+    <p>@Version.FileName (v@(Version.Number)) will be sent to <b>@PrinterName</b> and it will start printing straight away.</p>
+    <p>Check the plate is clear and the right filament is loaded.</p>
+</ConfirmDialog>
+
+@code {
+    [Parameter, EditorRequired] public DesignFile File { get; set; } = default!;
+    [Parameter, EditorRequired] public FileVersion Version { get; set; } = default!;
+
+    private string PrinterName = "";
+    private bool Busy, AskStart;
+
+    protected override void OnParametersSet()
+    {
+        if (PrinterName.Length == 0) PrinterName = Printers.Printers.FirstOrDefault()?.Name ?? "";
+    }
+
+    private async Task Send(bool start)
+    {
+        AskStart = false;
+        var p = Printers.Printers.FirstOrDefault(x => x.Name == PrinterName);
+        if (p is null) return;
+        Busy = true;
+        try
+        {
+            await using var s = Blobs.OpenRead(Version.BlobKey);
+            if (s is null) { Toasts.Show("The file is missing from the vault.", error: true); return; }
+            var problem = await Printers.SendAsync(p, Version.FileName, s, start);
+            Toasts.Show(problem ?? (start ? $"Sent to {p.Name}. It should start printing now." : $"Uploaded to {p.Name}."), error: problem is not null);
+        }
+        finally { Busy = false; }
+    }
+}

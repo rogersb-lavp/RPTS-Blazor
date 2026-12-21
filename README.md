@@ -73,6 +73,14 @@ The first run creates a SQLite database and fills it with invented demo designs,
 | `ConnectionString` | `designs.db` in the data folder | Required for `SqlServer` |
 | `DataFolder` | `App_Data` (development), `/home/data` (production) | Where the SQLite file and the uploaded files are kept. On Azure App Service, `/home` survives restarts and redeploys. |
 | `SeedDemo` | `true` | Fill an empty database with the demo. Set `false` for real use, and delete `designs.db` and the `blobs` folder to start clean. |
+| `GitHubToken` | (none) | Lets software projects read private repos and commit `DTS-PROJECT.md`. A fine-grained token with Contents read/write on those repos. Keep it in user secrets or the server's settings, not in the repo. |
+| `Printers` | (none) | Networked 3D printers to send G-code to: a list of `{ "Name", "Type", "Url", "ApiKey" }`. `Type` is `OctoPrint`, `Moonraker` (Klipper: Mainsail/Fluidd) or `PrusaLink`. The server must be able to reach the printer's address. |
+
+Example printer setting:
+
+```json
+"Printers": [ { "Name": "Bench Prusa", "Type": "PrusaLink", "Url": "http://192.168.1.50", "ApiKey": "…" } ]
+```
 
 **What it does**
 
@@ -80,6 +88,10 @@ The first run creates a SQLite database and fills it with invented demo designs,
 - **Releases.** A design's `Revision` is the revision in work. Releasing it freezes a snapshot (every BOM value, the requirements, and the exact version of each of that revision's files) and moves the design to the next letter. The first release needs no change request; later ones need a change request to that revision marked Approved, which becomes Released. Released revisions and their files can't be edited.
 - **Compare BOMs** between any two revisions (released or in work): added, removed and changed lines, with what changed.
 - **File vault.** Upload files per revision, check out to lock, check in a new version with a comment, download any version. Files of a released revision are locked.
+- **Viewer.** Click a file to see it on the right: Gerbers (a layer, or a zip as the whole board, top or bottom), PNG/JPG, SVG, PDF, text and CSV, and STL/3MF/OBJ in 3D. The scripts are built from `tools/viewer` (`npm install`, `npm run build`).
+- **Three kinds of project.** Hardware designs (boards, modules, cables, devices, with their firmware), **Software** projects (toolchain, language, what it builds into, where it runs, its GitHub repo with live commits and releases) and **3D parts** (CAD tool, material, printer and slicer settings, 3D view, send G-code to a printer).
+- **Parameters and checks.** Name a design's numbers (values with SI prefixes, or `=formulas`) in the requirements workspace; a requirement checked against one passes or fails on its own as values change.
+- **Ask AI.** Makes a query file (the question, the chosen parts of the design, and a strict answer format) to take to any AI; paste or upload the answer and accept its suggested requirements, requirement changes, BOM changes, tasks and notes one by one.
 
 The database is created with EF Core's `EnsureCreated`. Before changing the schema of a database that holds real data, switch to EF Core migrations.
 

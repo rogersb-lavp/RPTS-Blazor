@@ -1,7 +1,7 @@
 namespace Designs.Web.Services;
 
 /// <summary>What the file viewer can do with a file, from its name and kind.</summary>
-public enum ViewAs { Image, Svg, Pdf, Gerber, Text, KicadNative, None }
+public enum ViewAs { Image, Svg, Pdf, Gerber, Text, KicadNative, Model3D, None }
 
 public static class FileTypes
 {
@@ -9,7 +9,7 @@ public static class FileTypes
     private static readonly HashSet<string> Texts =
     [
         ".txt", ".csv", ".tsv", ".md", ".json", ".xml", ".ini", ".cfg", ".conf", ".log", ".pos", ".rpt", ".net", ".xy",
-        ".c", ".h", ".cpp", ".hpp", ".cc", ".cs", ".py", ".js", ".ts", ".ino", ".s", ".asm", ".ld", ".mk", ".cmake", ".yml", ".yaml", ".toml", ".sh", ".bat", ".ps1",
+        ".gcode", ".gco", ".scad", ".c", ".h", ".cpp", ".hpp", ".cc", ".cs", ".py", ".js", ".ts", ".ino", ".s", ".asm", ".ld", ".mk", ".cmake", ".yml", ".yaml", ".toml", ".sh", ".bat", ".ps1",
     ];
     private static readonly HashSet<string> GerberExt =
     [
@@ -26,6 +26,7 @@ public static class FileTypes
         if (Images.Contains(e)) return ViewAs.Image;
         if (e == ".svg") return ViewAs.Svg;
         if (e == ".pdf") return ViewAs.Pdf;
+        if (e is ".stl" or ".3mf" or ".obj") return ViewAs.Model3D;
         if (Kicad.Contains(e)) return ViewAs.KicadNative;
         if (GerberExt.Contains(e) || System.Text.RegularExpressions.Regex.IsMatch(e, @"^\.g\d+$|^\.gp\d+$|^\.gm\d+$")) return ViewAs.Gerber;
         if (e == ".zip" && kind is Designs.Core.FileKind.Gerber or Designs.Core.FileKind.Drill) return ViewAs.Gerber;

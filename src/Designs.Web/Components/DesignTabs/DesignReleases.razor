@@ -234,7 +234,7 @@
         AllFiles = await Files.ListAsync(Design.Id);
         RevFiles = AllFiles.Where(f => f.Revision.Equals(Design.Revision, StringComparison.OrdinalIgnoreCase)).ToList();
         CheckedOut = RevFiles.Where(f => f.CheckedOutBy is not null).ToList();
-        MissingSet = Labels.ReleaseSet.Where(k => RevFiles.All(f => f.Kind != k)).ToList();
+        MissingSet = Labels.SetFor(Design.Kind).Where(k => RevFiles.All(f => f.Kind != k)).ToList();
         Check = Releasing.CanRelease(Design, List);
 
         Choices = [new("work", $"Rev {Design.Revision} (in work)", Bom.Snapshot(Design, Parts, Suppliers))];

@@ -21,7 +21,11 @@
                     <button class="@(Mode == "layers" ? "on" : "")" @onclick='() => Draw("layers")'>Layers</button>
                 </div>
             }
-            @if (Kind is ViewAs.Gerber or ViewAs.Image or ViewAs.Svg)
+            @if (Kind is ViewAs.Model3D && Size3D is { } sz)
+            {
+                <span class="muted dims" title="Bounding box, in the file's units (mm for print files)">@sz.X × @sz.Y × @sz.Z mm · @sz.Triangles.ToString("N0") triangles</span>
+            }
+            @if (Kind is ViewAs.Gerber or ViewAs.Image or ViewAs.Svg or ViewAs.Model3D)
             {
                 <button class="btn ghost sm" title="Zoom out" @onclick="() => Zoom(0.8)">−</button>
                 <button class="btn ghost sm" title="Zoom in" @onclick="() => Zoom(1.25)">+</button>
@@ -45,6 +49,10 @@
             case ViewAs.Svg:
                 @* An <img> runs no script inside the SVG, so a drawing can't act as the app. *@
                 <div class="viewer-frame light" @ref="Frame"><div class="dv-inner"><img src="@ViewUrl" alt="@File.Name" @onload="Ready" /></div></div>
+                break;
+            case ViewAs.Model3D:
+                <div class="viewer-frame model" @ref="Frame"><div class="dv-msg">Loading model…</div></div>
+                <div class="viewer-hint muted">Drag to turn it · right-drag to move · wheel to zoom · double-click to reset</div>
                 break;
             case ViewAs.Pdf:
                 <iframe class="viewer-pdf" src="@(ViewUrl)#view=FitH" title="@File.Name"></iframe>
@@ -77,6 +85,10 @@
                 {
                     <pre class="viewer-text">@Text</pre>
                 }
+                @if (Version.FileName.EndsWith(".gcode", StringComparison.OrdinalIgnoreCase) || Version.FileName.EndsWith(".gco", StringComparison.OrdinalIgnoreCase))
+                {
+                    <div style="padding:8px 10px;border-top:1px solid var(--line)"><SendToPrinter File="File" Version="Version" /></div>
+                }
                 @if (Cut)
                 {
                     <p class="muted" style="margin:6px 10px">Showing the first @(TextLimit / 1024) KB. Download it for the rest.</p>
@@ -106,6 +118,8 @@
     [Parameter, EditorRequired] public DesignFile File { get; set; } = default!;
     [Parameter, EditorRequired] public FileVersion Version { get; set; } = default!;
     [Parameter] public EventCallback OnClose { get; set; }
+    /// <summary>Scroll the page so the viewer is in view when a file opens (off when it's built into a tab).</summary>
+    [Parameter] public bool AutoScroll { get; set; } = true;
 
     private const int TextLimit = 512 * 1024;
     private ElementReference Frame, Box;
@@ -124,13 +138,18 @@
     {
         var key = $"{File.Id}/{Version.Number}";
         if (key == Shown) return;
+        if (Kind == ViewAs.Model3D && Shown.Length > 0)
+        {
+            try { await JS.InvokeVoidAsync("dtsViewer.model3dDispose", Frame); } catch (Exception e) when (e is JSDisconnectedException or JSException or InvalidOperationException) { }
+        }
         Shown = key;
         Kind = FileTypes.For(Version.FileName, File.Kind);
         Layers = [];
         Text = null; Table = null; Cut = false;
         Mode = "top";
-        Reveal = true;
-        if (Kind == ViewAs.Gerber) NeedDraw = true;
+        Reveal = AutoScroll;
+        if (Kind is ViewAs.Gerber or ViewAs.Model3D) NeedDraw = true;
+        Size3D = null;
         if (Kind == ViewAs.Text) await LoadText();
     }
 
@@ -148,8 +167,21 @@
         }
     }
 
+    private sealed record ModelSize(double X, double Y, double Z, int Triangles);
+    private ModelSize? Size3D;
+
     private async Task Draw(string mode)
     {
+        if (Kind == ViewAs.Model3D)
+        {
+            try
+            {
+                Size3D = await JS.InvokeAsync<ModelSize?>("dtsViewer.model", Frame, ViewUrl, Version.FileName);
+                StateHasChanged();
+            }
+            catch (JSDisconnectedException) { }
+            return;
+        }
         Mode = mode;
         try
         {
@@ -167,12 +199,12 @@
 
     private async Task Zoom(double f)
     {
-        try { await JS.InvokeVoidAsync("dtsViewer.zoom", Frame, f); } catch (JSDisconnectedException) { }
+        try { await JS.InvokeVoidAsync(Kind == ViewAs.Model3D ? "dtsViewer.model3dZoom" : "dtsViewer.zoom", Frame, f); } catch (JSDisconnectedException) { }
     }
 
     private async Task Fit()
     {
-        try { await JS.InvokeVoidAsync("dtsViewer.fit", Frame); } catch (JSDisconnectedException) { }
+        try { await JS.InvokeVoidAsync(Kind == ViewAs.Model3D ? "dtsViewer.model3dFit" : "dtsViewer.fit", Frame); } catch (JSDisconnectedException) { }
     }
 
     private async Task LoadText()
@@ -196,5 +228,9 @@
         }
     }
 
-    public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+    public async ValueTask DisposeAsync()
+    {
+        if (Kind != ViewAs.Model3D) return;
+        try { await JS.InvokeVoidAsync("dtsViewer.model3dDispose", Frame); } catch (Exception e) when (e is JSDisconnectedException or JSException or InvalidOperationException) { }
+    }
 }

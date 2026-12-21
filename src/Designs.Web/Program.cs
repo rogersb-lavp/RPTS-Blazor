@@ -23,6 +23,8 @@ builder.Services.AddScoped<DesignImporter>();
 builder.Services.AddHttpClient("github");
 builder.Services.AddMemoryCache();
 builder.Services.AddSingleton<GitHubService>();
+builder.Services.AddHttpClient("printer");
+builder.Services.AddSingleton<PrinterService>();
 
 // The shared shell from the Tracker Kit.
 builder.Services.AddTrackerKit(o =>
@@ -33,7 +35,8 @@ builder.Services.AddTrackerKit(o =>
     [
         new("/", "dashboard", "Dashboard", ExactMatch: true),
         new("/designs", "chip", "Designs"),
-        new("/software", "rows", "Software"),
+        new("/software", "code", "Software"),
+        new("/parts3d", "cube", "3D parts"),
         new("/requirements", "target", "Requirements", Group: "Design flow"),
         new("/design-cad", "file", "Design & CAD"),
         new("/bom-config", "list", "BOM & Config"),

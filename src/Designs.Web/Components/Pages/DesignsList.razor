@@ -9,7 +9,7 @@
 <div class="page-head">
     <div class="titles">
         <h1>Designs</h1>
-        <p>@Shown.Count of @(All?.Count ?? 0) hardware designs (boards, modules, cables, devices, with their firmware). Code-only projects are under <a href="/software">Software</a>.</p>
+        <p>@Shown.Count of @(All?.Count ?? 0) hardware designs (boards, modules, cables, devices, with their firmware). Code-only projects are under <a href="/software">Software</a>, printed parts under <a href="/parts3d">3D parts</a>.</p>
     </div>
     <div class="actions">
         <button class="btn" @onclick="Export"><Icon Name="download" /> Export CSV</button>
@@ -92,7 +92,7 @@ else
     protected override async Task OnInitializedAsync()
     {
         var parts = (await PartStore.ListAsync()).ToDictionary(p => p.Id);
-        All = (await Store.ListAsync()).Where(d => d.Kind != ProjectKind.Software).Select(d => new Item(d, DesignMetrics.For(d, parts))).OrderBy(i => i.D.Number).ToList();
+        All = (await Store.ListAsync()).Where(d => d.Kind == ProjectKind.Hardware).Select(d => new Item(d, DesignMetrics.For(d, parts))).OrderBy(i => i.D.Number).ToList();
         Filter();
     }
 

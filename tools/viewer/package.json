@@ -1,10 +1,18 @@
 {
   "name": "dts-viewer",
   "private": true,
-  "description": "Builds src/Designs.Web/wwwroot/js/dts-viewer.js (Gerber drawing + pan/zoom for the Files tab viewer).",
+  "description": "Builds src/Designs.Web/wwwroot/js/dts-viewer.js (Gerber drawing, pan/zoom) and dts-3d.js (STL/3MF/OBJ viewer) for the Files tab viewer.",
   "scripts": {
-    "build": "esbuild dts-viewer.js --bundle --minify --format=iife --target=es2020 --external:node:fs/promises --external:node:path --legal-comments=eof --outfile=../../src/Designs.Web/wwwroot/js/dts-viewer.js"
+    "build": "npm run build:2d && npm run build:3d",
+    "build:2d": "esbuild dts-viewer.js --bundle --minify --format=iife --target=es2020 --external:node:fs/promises --external:node:path --legal-comments=eof --outfile=../../src/Designs.Web/wwwroot/js/dts-viewer.js",
+    "build:3d": "esbuild dts-3d.js --bundle --minify --format=iife --target=es2020 --legal-comments=eof --outfile=../../src/Designs.Web/wwwroot/js/dts-3d.js"
   },
-  "dependencies": { "@tracespace/core": "5.0.0-alpha.0", "fflate": "^0.8.2" },
-  "devDependencies": { "esbuild": "^0.24.0" }
+  "dependencies": {
+    "@tracespace/core": "5.0.0-alpha.0",
+    "fflate": "^0.8.2",
+    "three": "0.170.0"
+  },
+  "devDependencies": {
+    "esbuild": "^0.24.0"
+  }
 }

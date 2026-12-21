@@ -1,0 +1,63 @@
+@page "/parts3d/new"
+@inject IDesignStore Store
+@inject NavigationManager Nav
+@inject Toasts Toasts
+@inject Who Who
+
+<PageTitle>New 3D part · Design Tracker</PageTitle>
+
+<div class="crumbs"><a href="/parts3d">3D parts</a> / New 3D part</div>
+<div class="page-head">
+    <div class="titles">
+        <h1>New 3D part</h1>
+        <p>A part you model and 3D-print: an enclosure, a bracket, a knob, a spacer. Add the model files on its Files tab once it's made.</p>
+    </div>
+</div>
+
+<section class="panel">
+    <div class="panel-body">
+        <div class="form-grid">
+            <div class="field wide">
+                <label for="name">Name</label>
+                <input id="name" class="input @(ShowErrors && string.IsNullOrWhiteSpace(D.Name) ? "invalid" : "")" @bind="D.Name" placeholder="e.g. P139 node enclosure" />
+                @if (ShowErrors && string.IsNullOrWhiteSpace(D.Name))
+                {
+                    <span class="err">Give the part a name.</span>
+                }
+            </div>
+            <div class="field"><label>Owner</label><input class="input" @bind="D.Owner" /></div>
+            <div class="field"><label>Revision</label><input class="input" @bind="D.Revision" /></div>
+            <div class="field"><label>Target date</label><input class="input" type="date" @bind="D.TargetDate" /></div>
+        </div>
+        <div style="height:10px"></div>
+        <PrintFields P="D.Print" Section="what" Designs="Others" />
+        <h3 class="sub-h" style="margin-top:18px">How it's printed <span class="muted" style="text-transform:none;letter-spacing:0;font-weight:500">(fill in what you know; it can change later)</span></h3>
+        <PrintFields P="D.Print" Section="print" />
+        <div style="display:flex;gap:10px;margin-top:20px">
+            <button class="btn primary" @onclick="Create" disabled="@Saving"><Icon Name="check" /> Create 3D part</button>
+            <a class="btn" href="/parts3d">Cancel</a>
+        </div>
+    </div>
+</section>
+
+@code {
+    private readonly Design D = new() { Kind = ProjectKind.Part3D, StartDate = DateTime.Today, BuildQty = 1, Print = new() { CadTool = "FreeCAD", Material = "PLA", Slicer = "PrusaSlicer" } };
+    private List<Design> Others = [];
+    private bool ShowErrors, Saving;
+
+    protected override async Task OnInitializedAsync()
+    {
+        D.Owner = await Who.NameAsync();
+        Others = (await Store.ListAsync()).Where(d => d.Kind != ProjectKind.Part3D).OrderBy(d => d.Number).ToList();
+    }
+
+    private async Task Create()
+    {
+        ShowErrors = true;
+        if (string.IsNullOrWhiteSpace(D.Name)) return;
+        Saving = true;
+        var id = await Store.AddAsync(D);
+        Toasts.Show($"Created {D.Number}. Add the FreeCAD and STL or 3MF files on the Files tab.");
+        Nav.NavigateTo($"/designs/{id}?tab=print");
+    }
+}

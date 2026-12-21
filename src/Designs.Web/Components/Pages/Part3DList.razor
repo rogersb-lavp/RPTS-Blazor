@@ -1,0 +1,62 @@
+@page "/parts3d"
+@inject IDesignStore Store
+@inject NavigationManager Nav
+
+<PageTitle>3D parts · Design Tracker</PageTitle>
+
+<div class="page-head">
+    <div class="titles">
+        <h1>3D parts</h1>
+        <p>Parts you model and 3D-print. Each keeps its CAD files, print files (STL, 3MF), G-code and print settings.</p>
+    </div>
+    <div class="actions">
+        <a class="btn primary" href="/parts3d/new"><Icon Name="plus" /> New 3D part</a>
+    </div>
+</div>
+
+@if (All is null)
+{
+    <p class="muted">Loading…</p>
+}
+else if (All.Count == 0)
+{
+    <div class="empty"><h3>No 3D parts yet</h3><p>Start one with <a href="/parts3d/new">New 3D part</a>. Model it in FreeCAD (free), export an STL or 3MF, and add both on its Files tab to see it in 3D.</p></div>
+}
+else
+{
+    <div class="table-wrap">
+        <table class="data">
+            <thead><tr><th>Part</th><th>Name</th><th>Stage</th><th>Material</th><th class="hide-sm">Printer</th><th class="hide-sm">Modeled in</th></tr></thead>
+            <tbody>
+                @foreach (var d in All)
+                {
+                    <tr class="link" @onclick='() => Nav.NavigateTo($"/designs/{d.Id}")'>
+                        <td class="code">@d.Number<div class="muted" style="font-weight:500;font-size:12.5px">Rev @d.Revision</div></td>
+                        <td class="name"><a href="/designs/@d.Id" @onclick:stopPropagation="true">@d.Name</a><div class="muted" style="font-weight:500;font-size:13px">@d.Owner</div></td>
+                        <td><span class="tag light">@d.Stage.Label(d.Kind)</span></td>
+                        <td>@Dash(d.Print.Material)<div class="muted" style="font-size:12.5px">@d.Print.Color</div></td>
+                        <td class="hide-sm">@Dash(d.Print.Printer)</td>
+                        <td class="hide-sm">@Dash(d.Print.CadTool)</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+}
+
+<details class="params-help" style="margin-top:18px">
+    <summary>Which 3D file types go where</summary>
+    <ul class="fmt-list">
+        @foreach (var f in PrintCatalog.Formats)
+        {
+            <li><b class="mono">@f.Ext</b> @f.What</li>
+        }
+    </ul>
+</details>
+
+@code {
+    private List<Design>? All;
+    protected override async Task OnInitializedAsync() =>
+        All = (await Store.ListAsync()).Where(d => d.Kind == ProjectKind.Part3D).OrderBy(d => d.Number).ToList();
+    private static string Dash(string s) => string.IsNullOrWhiteSpace(s) ? "—" : s;
+}

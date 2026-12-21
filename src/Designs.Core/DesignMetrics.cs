@@ -108,14 +108,27 @@ public static class Labels
     public static string Label(this Stage s) => s == Stage.OnHold ? "On hold" : s.ToString();
 
     /// <summary>The stage's name as a software project uses it (Schematic is Design, Layout is Coding…).</summary>
-    public static string Label(this Stage s, ProjectKind kind) => kind != ProjectKind.Software ? s.Label() : s switch
+    public static string Label(this Stage s, ProjectKind kind) => kind switch
     {
-        Stage.Research => "Requirements",
-        Stage.Schematic => "Design",
-        Stage.Layout => "Coding",
-        Stage.Prototype => "Alpha / beta",
-        Stage.Test => "Testing",
-        Stage.Production => "Released",
+        ProjectKind.Software => s switch
+        {
+            Stage.Research => "Requirements",
+            Stage.Schematic => "Design",
+            Stage.Layout => "Coding",
+            Stage.Prototype => "Alpha / beta",
+            Stage.Test => "Testing",
+            Stage.Production => "Released",
+            _ => s.Label(),
+        },
+        ProjectKind.Part3D => s switch
+        {
+            Stage.Schematic => "Modeling",
+            Stage.Layout => "Slicing",
+            Stage.Prototype => "Test print",
+            Stage.Test => "Fit check",
+            Stage.Production => "Released",
+            _ => s.Label(),
+        },
         _ => s.Label(),
     };
 
@@ -133,10 +146,47 @@ public static class Labels
         FileKind.BomExport => "BOM export",
         FileKind.PickAndPlace => "Pick and place",
         FileKind.Cad3D => "3D / CAD",
+        FileKind.PrintModel => "Print model",
+        FileKind.PrintJob => "G-code",
+        FileKind.SourceCode => "Source code",
         FileKind.TestReport => "Test report",
         _ => k.ToString(),
     };
 
     /// <summary>The files a board revision needs before it can be sent to fabrication and assembly.</summary>
     public static readonly FileKind[] ReleaseSet = [FileKind.Schematic, FileKind.Gerber, FileKind.Drill, FileKind.BomExport, FileKind.PickAndPlace];
+
+    /// <summary>The files a release of this kind of project needs: a board's fab set, a 3D part's CAD and print model, nothing fixed for software.</summary>
+    public static FileKind[] SetFor(ProjectKind k) => k switch
+    {
+        ProjectKind.Part3D => [FileKind.Cad3D, FileKind.PrintModel],
+        ProjectKind.Software => [],
+        _ => ReleaseSet,
+    };
+
+    /// <summary>The kinds offered when adding a file, most likely first.</summary>
+    public static FileKind[] KindsFor(ProjectKind k) => k switch
+    {
+        ProjectKind.Part3D => [FileKind.Cad3D, FileKind.PrintModel, FileKind.PrintJob, FileKind.Datasheet, FileKind.TestReport, FileKind.Other],
+        ProjectKind.Software => [FileKind.SourceCode, FileKind.Firmware, FileKind.Datasheet, FileKind.TestReport, FileKind.Other],
+        _ => [.. Enum.GetValues<FileKind>().Where(x => x is not (FileKind.PrintModel or FileKind.PrintJob or FileKind.SourceCode)), FileKind.PrintModel, FileKind.PrintJob],
+    };
+
+    /// <summary>Guesses a file's kind from its name, for the project's kind.</summary>
+    public static FileKind? GuessKind(string fileName)
+    {
+        var e = Path.GetExtension(fileName).ToLowerInvariant();
+        return e switch
+        {
+            ".fcstd" or ".step" or ".stp" or ".iges" or ".igs" or ".f3d" or ".scad" or ".blend" or ".skp" or ".sldprt" or ".brep" => FileKind.Cad3D,
+            ".stl" or ".3mf" or ".obj" or ".amf" or ".ply" => FileKind.PrintModel,
+            ".gcode" or ".gco" or ".g" or ".bgcode" => FileKind.PrintJob,
+            ".kicad_sch" or ".sch" => FileKind.Schematic,
+            ".gbr" or ".gtl" or ".gbl" or ".gto" or ".gbo" or ".gts" or ".gbs" or ".gko" or ".gm1" => FileKind.Gerber,
+            ".drl" or ".xln" => FileKind.Drill,
+            ".hex" or ".bin" or ".elf" or ".uf2" => FileKind.Firmware,
+            ".cs" or ".cpp" or ".c" or ".h" or ".ino" or ".py" or ".js" or ".ts" or ".sln" or ".csproj" => FileKind.SourceCode,
+            _ => null,
+        };
+    }
 }

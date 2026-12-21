@@ -32,7 +32,7 @@
                             <td class="name"><a href="/designs/@r.D.Id?tab=releases">@r.D.Number</a> <div class="muted" style="font-weight:500;font-size:13px">@r.D.Name</div></td>
                             <td>Rev @r.D.Revision</td>
                             <td>@(r.Last is { } l ? $"Rev {l.Revision}, {l.Released:MMM d, yyyy}" : "Never")</td>
-                            <td class="num @(r.Missing == 0 ? "" : "warn-text")">@(r.Missing == 0 ? "Complete" : $"{Labels.ReleaseSet.Length - r.Missing} of {Labels.ReleaseSet.Length} files")</td>
+                            <td class="num @(r.Missing == 0 ? "" : "warn-text")">@(r.Missing == 0 ? "Complete" : $"{Labels.SetFor(r.D.Kind).Length - r.Missing} of {Labels.SetFor(r.D.Kind).Length} files")</td>
                             <td style="font-size:13.5px">@(r.Ok ? "Yes. " : "")@r.Why</td>
                             <td class="right">
                                 @if (r.Ok)
@@ -96,7 +96,7 @@
             var files = await Files.ListAsync(d.Id);
             var inWork = files.Where(f => f.Revision.Equals(d.Revision, StringComparison.OrdinalIgnoreCase)).ToList();
             var (ok, why, _) = Releasing.CanRelease(d, rel);
-            rows.Add(new Row(d, rel.MaxBy(r => r.Released), ok, why, Labels.ReleaseSet.Count(k => inWork.All(f => f.Kind != k))));
+            rows.Add(new Row(d, rel.MaxBy(r => r.Released), ok, why, Labels.SetFor(d.Kind).Count(k => inWork.All(f => f.Kind != k))));
             History.AddRange(rel.Select(r => (d, r)));
         }
         Rows = rows.OrderByDescending(r => r.Ok).ToList();

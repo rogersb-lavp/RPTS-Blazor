@@ -1,0 +1,92 @@
+@* A 3D part's particulars: where it's modeled, what it's printed in and how. Every box offers a list but takes anything typed. *@
+
+@if (Section is "" or "what")
+{
+    <div class="form-grid">
+        <div class="field wide">
+            <label>What is it for?</label>
+            <textarea class="input" rows="3" @bind="P.Purpose" @bind:after="Changed" placeholder="e.g. Enclosure for the P139 node board; must fit 60 × 40 mm board and an SMA connector"></textarea>
+        </div>
+        <div class="field">
+            <label>Goes with</label>
+            <select class="input" value="@(P.ForDesignId?.ToString() ?? "")" @onchange="PickDesign">
+                <option value="">Nothing</option>
+                @foreach (var h in Designs)
+                {
+                    <option value="@h.Id">@h.Number @h.Name</option>
+                }
+            </select>
+        </div>
+        <div class="field">
+            <label>Modeled in</label>
+            <input class="input" list="p3-cad-@Uid" @bind="P.CadTool" @bind:after="Changed" placeholder="FreeCAD" />
+            <datalist id="p3-cad-@Uid">@foreach (var x in PrintCatalog.CadTools) { <option value="@x"></option> }</datalist>
+        </div>
+    </div>
+}
+@if (Section is "" or "print")
+{
+    <div class="form-grid">
+        <div class="field">
+            <label>Material</label>
+            <input class="input" list="p3-mat-@Uid" @bind="P.Material" @bind:after="Changed" placeholder="PLA" />
+            <datalist id="p3-mat-@Uid">@foreach (var m in PrintCatalog.Materials) { <option value="@m.Name"></option> }</datalist>
+            @if (PrintCatalog.Materials.FirstOrDefault(m => m.Name.Equals(P.Material, StringComparison.OrdinalIgnoreCase)) is { } mat)
+            {
+                <div class="muted mat-note">@mat.Note</div>
+            }
+        </div>
+        <div class="field"><label>Color</label><input class="input" @bind="P.Color" @bind:after="Changed" placeholder="Black" /></div>
+        <div class="field">
+            <label>Printer</label>
+            <input class="input" list="p3-prn-@Uid" @bind="P.Printer" @bind:after="Changed" placeholder="Pick or type" />
+            <datalist id="p3-prn-@Uid">@foreach (var x in PrintCatalog.Printers) { <option value="@x"></option> }</datalist>
+        </div>
+        <div class="field">
+            <label>Slicer</label>
+            <input class="input" list="p3-sl-@Uid" @bind="P.Slicer" @bind:after="Changed" placeholder="PrusaSlicer" />
+            <datalist id="p3-sl-@Uid">@foreach (var x in PrintCatalog.Slicers) { <option value="@x"></option> }</datalist>
+        </div>
+        <div class="field">
+            <label>Nozzle</label>
+            <input class="input" list="p3-noz-@Uid" @bind="P.Nozzle" @bind:after="Changed" />
+            <datalist id="p3-noz-@Uid"><option value="0.2 mm"></option><option value="0.4 mm"></option><option value="0.6 mm"></option><option value="0.8 mm"></option></datalist>
+        </div>
+        <div class="field">
+            <label>Layer height</label>
+            <input class="input" list="p3-lh-@Uid" @bind="P.LayerHeight" @bind:after="Changed" />
+            <datalist id="p3-lh-@Uid"><option value="0.1 mm"></option><option value="0.15 mm"></option><option value="0.2 mm"></option><option value="0.28 mm"></option></datalist>
+        </div>
+        <div class="field">
+            <label>Infill</label>
+            <input class="input" list="p3-inf-@Uid" @bind="P.Infill" @bind:after="Changed" />
+            <datalist id="p3-inf-@Uid"><option value="15%"></option><option value="20%"></option><option value="40%"></option><option value="100%"></option></datalist>
+        </div>
+        <div class="field">
+            <label>Supports</label>
+            <select class="input" @bind="P.Supports" @bind:after="Changed">
+                @foreach (var x in PrintCatalog.Supports) { <option value="@x">@x</option> }
+            </select>
+        </div>
+        <div class="field"><label>Copies</label><input class="input" type="number" min="1" @bind="P.Copies" @bind:after="Changed" /></div>
+        <div class="field"><label>Print time (from the slicer)</label><input class="input" @bind="P.PrintTime" @bind:after="Changed" placeholder="e.g. 2 h 15 min" /></div>
+        <div class="field"><label>Filament (g)</label><input class="input" @bind="P.FilamentGrams" @bind:after="Changed" placeholder="e.g. 38" /></div>
+    </div>
+}
+
+@code {
+    [Parameter, EditorRequired] public PrintProfile P { get; set; } = default!;
+    [Parameter] public string Section { get; set; } = "";
+    [Parameter] public IReadOnlyList<Design> Designs { get; set; } = [];
+    [Parameter] public EventCallback OnChange { get; set; }
+
+    private readonly string Uid = Guid.NewGuid().ToString("N")[..6];
+
+    private async Task PickDesign(ChangeEventArgs e)
+    {
+        P.ForDesignId = int.TryParse(e.Value?.ToString(), out var id) ? id : null;
+        await Changed();
+    }
+
+    private Task Changed() => OnChange.InvokeAsync();
+}

@@ -9,9 +9,9 @@ public enum Lifecycle { Active, NotForNewDesigns, Obsolete, Unknown }
 public enum Channel { Email, Call, Meeting, Message }
 
 /// <summary>Whether a project is a piece of hardware (with any firmware on it) or software on its own.</summary>
-public enum ProjectKind { Hardware, Software }
+public enum ProjectKind { Hardware, Software, Part3D }
 
-public enum FileKind { Schematic, Gerber, Drill, BomExport, PickAndPlace, Cad3D, Firmware, Datasheet, TestReport, Other }
+public enum FileKind { Schematic, Gerber, Drill, BomExport, PickAndPlace, Cad3D, Firmware, Datasheet, TestReport, Other, PrintModel, PrintJob, SourceCode }
 
 /// <summary>
 /// Something being designed and built (a board, a module, a device). Notes, requirements, the BOM,
@@ -28,6 +28,8 @@ public sealed class Design
     public ProjectKind Kind { get; set; } = ProjectKind.Hardware;
     /// <summary>For software projects: the toolchain, language, what it builds into, and its Git repo.</summary>
     public SoftwareProfile Software { get; set; } = new();
+    /// <summary>For 3D parts: the CAD tool, material and print settings.</summary>
+    public PrintProfile Print { get; set; } = new();
     /// <summary>Named numbers (supply voltage, current, mass…) that requirements are checked against.</summary>
     public List<Parameter> Parameters { get; set; } = [];
     public string Summary { get; set; } = "";

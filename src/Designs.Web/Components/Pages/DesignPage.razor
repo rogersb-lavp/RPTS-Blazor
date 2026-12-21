@@ -25,7 +25,7 @@
     return;
 }
 
-<div class="crumbs">@if (Sw) { <a href="/software">Software</a> } else { <a href="/designs">Designs</a> } / @D.Number</div>
+<div class="crumbs">@if (Sw) { <a href="/software">Software</a> } else if (P3) { <a href="/parts3d">3D parts</a> } else { <a href="/designs">Designs</a> } / @D.Number</div>
 
 <div class="proj-head">
     <div>
@@ -33,6 +33,7 @@
             <span class="shield">@D.Number</span>
             <span class="tag light">@(Sw ? "Version" : "Rev") @D.Revision in work</span>
             @if (Sw) { <span class="tag kind-tag">Software</span> }
+            @if (P3) { <span class="tag kind-tag">3D part</span> }
             @if (LastRelease is { } lr)
             {
                 <span class="tag good">Rev @lr.Revision released @lr.Released.ToString("MMM d, yyyy")</span>
@@ -48,6 +49,7 @@
         </div>
     </div>
     <div class="actions" style="display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end">
+        <button class="btn" @onclick="() => AskingAi = true" title="Make a query file for any AI, then bring its answer back"><Icon Name="chat" /> Ask AI</button>
         <button class="btn danger icon" title="Delete design" aria-label="Delete design" @onclick="() => AskDelete = true"><Icon Name="trash" /></button>
     </div>
 </div>
@@ -111,7 +113,7 @@
                     <div class="field"><label>Target date</label><input class="input" type="date" @bind="D.TargetDate" @bind:after="Touch" /></div>
                     <div class="field"><label>Budget ($)</label><input class="input money" type="number" step="0.01" @bind="D.Budget" @bind:after="Touch" /></div>
                     <div class="field"><label>Spent so far ($)</label><input class="input money" type="number" step="0.01" @bind="D.Spent" @bind:after="Touch" /></div>
-                    @if (!Sw)
+                    @if (D.Kind == ProjectKind.Hardware)
                     {
                     <div class="field"><label>Units per build</label><input class="input" type="number" min="1" @bind="D.BuildQty" @bind:after="Touch" /></div>
                     }
@@ -360,8 +362,12 @@
         <SoftwareTab D="D" Hardware="HardwareList" Dirty="Dirty" OnChange="Touch" />
         break;
 
+    case "print":
+        <Part3DTab D="D" Others="OtherDesigns" OnChange="Touch" OnFiles='() => Tab = "files"' />
+        break;
+
     case "files":
-        <DesignFiles DesignId="D.Id" Revision="@D.Revision" OnChanged="FilesChanged" />
+        <DesignFiles DesignId="D.Id" Revision="@D.Revision" Kind="D.Kind" OnChanged="FilesChanged" />
         break;
 
     case "releases":
@@ -551,6 +557,11 @@
         break;
 }
 
+@if (AskingAi)
+{
+    <AskAi D="D" Parts="PartsById" Me="@Me" OnApplied="Touch" OnClose="() => AskingAi = false" />
+}
+
 @if (Dirty)
 {
     <div class="savebar">
@@ -584,7 +595,7 @@
     private List<Supplier> SupplierList = [];
     private List<TimelineRow> TimelineRows = [];
     private string Tab = "overview";
-    private bool Loaded, Dirty, Saving, AskDelete, AskLeave;
+    private bool Loaded, Dirty, Saving, AskDelete, AskLeave, AskingAi;
     private string? _leaveTo;
     private IDisposable? _nav;
 
@@ -592,7 +603,20 @@
     private bool Sw => D?.Kind == ProjectKind.Software;
     private Dictionary<string, ParamValue> ParamValues = new();
     private List<Design> HardwareList = [];
-    private IEnumerable<TabInfo> TabList => Sw ? SoftwareTabs : HardwareTabs;
+    private bool P3 => D?.Kind == ProjectKind.Part3D;
+    private List<Design> OtherDesigns = [];
+    private IEnumerable<TabInfo> TabList => Sw ? SoftwareTabs : P3 ? PartTabs : HardwareTabs;
+    private IEnumerable<TabInfo> PartTabs =>
+    [
+        new("overview", "Overview", 0),
+        new("print", "3D part", 0),
+        new("files", "Files", FileCount),
+        new("reqs", "Requirements", D!.Requirements.Count),
+        new("notes", "Research notes", D.Notes.Count),
+        new("tasks", "Tasks", D.Tasks.Count),
+        new("changes", "Changes", D.Changes.Count),
+        new("releases", "Releases", ReleaseCount),
+    ];
     private IEnumerable<TabInfo> SoftwareTabs =>
     [
         new("overview", "Overview", 0),
@@ -628,6 +652,7 @@
         await Load();
         if (TabQuery is { Length: > 0 } t) Tab = t;
         if (Sw) HardwareList = (await Store.ListAsync()).Where(d => d.Kind == ProjectKind.Hardware && d.Id != Id).OrderBy(d => d.Number).ToList();
+        if (P3) OtherDesigns = (await Store.ListAsync()).Where(d => d.Kind != ProjectKind.Part3D).OrderBy(d => d.Number).ToList();
     }
 
     protected override void OnAfterRender(bool firstRender)

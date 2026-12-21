@@ -1,0 +1,186 @@
+@inject IJSRuntime JS
+@inject Toasts Toasts
+
+@* Ask any AI for help without wiring one into the app: make a query file, take it to the AI, bring its answer back. *@
+
+<div class="rq-scrim" @onclick="() => OnClose.InvokeAsync()"></div>
+<aside class="rq-drawer ai-drawer" role="dialog" aria-label="Ask AI">
+    <div class="rq-drawer-head">
+        <div>
+            <div class="muted" style="font-size:12.5px">@D.Number</div>
+            <h2 style="margin:0">Ask AI</h2>
+        </div>
+        <button class="btn ghost icon" aria-label="Close" @onclick="() => OnClose.InvokeAsync()"><Icon Name="x" /></button>
+    </div>
+
+    <div class="rq-drawer-body">
+        <ol class="ai-flow">
+            <li class="@(Step == 1 ? "on" : "done")">Make the query file</li>
+            <li class="@(Step == 1 ? "" : "on")">Take it to your AI</li>
+            <li class="@(Steps is null ? "" : "on")">Bring the answer back</li>
+        </ol>
+
+        <h3 class="sub-h">1. What do you want help with?</h3>
+        <div class="form-grid">
+            <div class="field wide">
+                <select class="input" @bind="O.Topic">
+                    @foreach (var t in Enum.GetValues<AiTopic>())
+                    {
+                        <option value="@t">@AiQuery.TopicLabel(t)</option>
+                    }
+                </select>
+            </div>
+            <div class="field wide">
+                <label>Your question or anything the AI should know</label>
+                <textarea class="input" rows="3" @bind="O.Question" placeholder="@(O.Topic == AiTopic.Question ? "e.g. Will this run all day from a 2000 mAh battery?" : "Optional")"></textarea>
+            </div>
+        </div>
+        <div class="ai-include">
+            <span class="muted">Include:</span>
+            <label class="check"><input type="checkbox" @bind="O.Summary" /> Summary</label>
+            <label class="check"><input type="checkbox" @bind="O.Requirements" /> Requirements (@D.Requirements.Count)</label>
+            <label class="check"><input type="checkbox" @bind="O.Parameters" /> Parameters (@D.Parameters.Count)</label>
+            @if (D.Kind == ProjectKind.Hardware || D.Bom.Count > 0)
+            {
+                <label class="check"><input type="checkbox" @bind="O.Bom" /> BOM (@D.Bom.Count)</label>
+            }
+            <label class="check"><input type="checkbox" @bind="O.Tasks" /> Tasks (@D.Tasks.Count)</label>
+            <label class="check"><input type="checkbox" @bind="O.Notes" /> Notes (@D.Notes.Count)</label>
+            <label class="check"><input type="checkbox" @bind="O.Changes" /> Change requests (@D.Changes.Count)</label>
+        </div>
+        <p class="muted" style="font-size:12.5px;margin:6px 0 10px">Only what's ticked goes in the file. Read it before you upload it anywhere: it may hold part numbers, costs or plans you'd rather keep private.</p>
+        <div style="display:flex;gap:8px;flex-wrap:wrap">
+            <button class="btn primary sm" @onclick="Download"><Icon Name="download" Size="14" /> Download query file</button>
+            <button class="btn sm" @onclick="CopyQuery">Copy to clipboard</button>
+            <button class="btn ghost sm" @onclick="() => Preview = !Preview">@(Preview ? "Hide" : "Preview")</button>
+        </div>
+        @if (Preview)
+        {
+            <pre class="md-preview">@Query</pre>
+        }
+
+        <h3 class="sub-h" style="margin-top:22px">2. Take it to your AI</h3>
+        <p style="margin:0">Upload the file to ChatGPT, Claude, Copilot, Gemini or any other, or paste it in. It tells the AI to end its answer with a <span class="mono">dts-answer</span> block this page can read.</p>
+
+        <h3 class="sub-h" style="margin-top:22px">3. Bring the answer back</h3>
+        <textarea class="input mono" rows="6" @bind="Reply" @bind:event="oninput" placeholder="Paste the AI's whole answer here"></textarea>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:8px">
+            <button class="btn primary sm" @onclick="Read" disabled="@(Reply.Trim().Length == 0)">Read the answer</button>
+            <label class="btn sm file-pick">
+                <Icon Name="upload" Size="14" /> Or upload it
+                <InputFile style="display:none" accept=".md,.txt,.json" OnChange="Upload" />
+            </label>
+        </div>
+        @if (Problem is { } p)
+        {
+            <p class="err" style="margin-top:8px">@p</p>
+        }
+
+        @if (Steps is { } steps && Answer is { } a)
+        {
+            <div class="ai-result">
+                @if (a.Design.Length > 0 && !a.Design.Equals(D.Number, StringComparison.OrdinalIgnoreCase))
+                {
+                    <div class="notice warn" style="margin-bottom:8px">This answer says it's for <b>@a.Design</b>, not @D.Number. Check it's the right one.</div>
+                }
+                @if (a.Summary.Length > 0)
+                {
+                    <p><b>The AI says:</b> @a.Summary</p>
+                }
+                @if (steps.Count == 0)
+                {
+                    <p class="muted">The answer has no changes to make. Its summary will be kept as a research note.</p>
+                }
+                else
+                {
+                    <p class="muted" style="margin:0 0 6px">Untick anything you don't want. Nothing changes until you press Apply, and nothing is kept until you save the design.</p>
+                    <ul class="ai-steps">
+                        @foreach (var s in steps)
+                        {
+                            <li class="@(s.Problem is null ? "" : "bad")">
+                                <label>
+                                    <input type="checkbox" @bind="s.Take" disabled="@(s.Problem is not null)" />
+                                    <span class="tag light">@s.Kind</span>
+                                    <span class="ai-title">@s.Title</span>
+                                </label>
+                                @if (s.Problem is { } sp) { <div class="err">@sp</div> }
+                                else if (s.Detail.Length > 0) { <div class="muted ai-detail">@s.Detail</div> }
+                            </li>
+                        }
+                    </ul>
+                }
+                <button class="btn primary" @onclick="Apply"><Icon Name="check" /> Apply @steps.Count(s => s.Take && s.Problem is null) of @steps.Count</button>
+            </div>
+        }
+    </div>
+</aside>
+
+@code {
+    [Parameter, EditorRequired] public Design D { get; set; } = default!;
+    [Parameter] public IReadOnlyDictionary<int, Part>? Parts { get; set; }
+    [Parameter] public string Me { get; set; } = "";
+    [Parameter] public EventCallback OnApplied { get; set; }
+    [Parameter] public EventCallback OnClose { get; set; }
+
+    private readonly AiQueryOptions O = new();
+    private int Step = 1;
+    private bool Preview;
+    private string Reply = "";
+    private string? Problem;
+    private AiAnswer? Answer;
+    private List<AiStep>? Steps;
+
+    protected override void OnInitialized()
+    {
+        O.Bom = D.Kind == ProjectKind.Hardware;
+        if (D.Kind != ProjectKind.Hardware) O.Tasks = true;
+    }
+
+    private string Query => AiQuery.Build(D, O, Parts);
+    private string FileName => $"{D.Number} AI query {DateTime.Now:yyyy-MM-dd HHmm}.md";
+
+    private async Task Download()
+    {
+        await JS.InvokeVoidAsync("kit.download", FileName, "text/markdown", Query);
+        Step = 2;
+    }
+
+    private async Task CopyQuery()
+    {
+        try
+        {
+            await JS.InvokeVoidAsync("navigator.clipboard.writeText", Query);
+            Toasts.Show("Copied. Paste it into your AI.");
+            Step = 2;
+        }
+        catch (JSException) { Toasts.Show("The browser wouldn't copy. Use Download instead.", error: true); }
+    }
+
+    private async Task Upload(InputFileChangeEventArgs e)
+    {
+        try
+        {
+            using var r = new StreamReader(e.File.OpenReadStream(2 * 1024 * 1024));
+            Reply = await r.ReadToEndAsync();
+            Read();
+        }
+        catch (IOException) { Problem = "That file is over 2 MB. Paste just the answer instead."; }
+    }
+
+    private void Read()
+    {
+        (Answer, Problem) = AiQuery.Parse(Reply);
+        Steps = Answer is null ? null : AiQuery.Plan(D, Answer, Me);
+        Step = 3;
+    }
+
+    private async Task Apply()
+    {
+        if (Steps is null || Answer is null) return;
+        var n = AiQuery.Apply(D, Steps, Answer, O.Topic, Me);
+        Toasts.Show($"Applied {n} suggestion{(n == 1 ? "" : "s")}. Save the design to keep them.");
+        Steps = null; Answer = null; Reply = "";
+        await OnApplied.InvokeAsync();
+        await OnClose.InvokeAsync();
+    }
+}

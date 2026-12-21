@@ -16,7 +16,7 @@
             <div class="field">
                 <label>Kind</label>
                 <select class="input" @bind="NewKind">
-                    @foreach (var k in Enum.GetValues<FileKind>())
+                    @foreach (var k in Labels.KindsFor(Kind))
                     {
                         <option value="@k">@k.Label()</option>
                     }
@@ -56,7 +56,8 @@ else
     {
         var files = List.Where(f => f.Revision.Equals(rev, StringComparison.OrdinalIgnoreCase)).ToList();
         var locked = Released.Contains(rev.ToUpperInvariant());
-        var missing = Labels.ReleaseSet.Where(k => files.All(f => f.Kind != k)).ToList();
+        var set = Labels.SetFor(Kind);
+        var missing = set.Where(k => files.All(f => f.Kind != k)).ToList();
         <section class="panel" style="margin-bottom:16px">
             <div class="panel-head">
                 <h2>
@@ -71,7 +72,7 @@ else
                     }
                 </h2>
                 <div class="release">
-                    @foreach (var k in Labels.ReleaseSet)
+                    @foreach (var k in set)
                     {
                         var has = files.Any(f => f.Kind == k);
                         <span class="rel @(has ? "has" : "")" title="@(has ? "Present" : "Missing")">@(has ? "✓" : "○") @k.Label()</span>
@@ -79,9 +80,9 @@ else
                 </div>
             </div>
             <div class="panel-body">
-                @if (missing.Count == 0)
+                @if (missing.Count == 0 && set.Length > 0)
                 {
-                    <div class="meter good" style="margin-bottom:12px"><Icon Name="check" Size="16" /> Release set complete: schematic, Gerbers, drill, BOM and pick-and-place.</div>
+                    <div class="meter good" style="margin-bottom:12px"><Icon Name="check" Size="16" /> Release set complete: @string.Join(", ", set.Select(k => k.Label().ToLowerInvariant())).</div>
                 }
                 <div class="table-wrap">
                     <table class="data">
@@ -195,6 +196,7 @@ else
 @code {
     [Parameter, EditorRequired] public int DesignId { get; set; }
     [Parameter, EditorRequired] public string Revision { get; set; } = "";
+    [Parameter] public ProjectKind Kind { get; set; } = ProjectKind.Hardware;
     [Parameter] public EventCallback OnChanged { get; set; }
 
     private const int MaxMb = 100;
@@ -217,6 +219,7 @@ else
 
     protected override async Task OnParametersSetAsync()
     {
+        if (!Labels.KindsFor(Kind).Contains(NewKind)) NewKind = Labels.KindsFor(Kind)[0];
         Me = await Who.NameAsync();
         if (NewRev.Length == 0 || Released.Contains(NewRev)) NewRev = Revision;
         await Load();
@@ -272,7 +275,9 @@ else
         {
             var v = await Store(e.File, 1, "First version");
             if (v is null) return;
-            await Files.AddAsync(new DesignFile { DesignId = DesignId, Revision = rev, Kind = NewKind, Name = e.File.Name, Note = NewNote.Trim(), Added = DateTime.Now, Versions = [v] });
+            // A file whose type says what it is (an .stl, a .gcode, a Gerber) is filed under that kind.
+            var kind = Labels.GuessKind(e.File.Name) is { } g && Labels.KindsFor(Kind).Contains(g) ? g : NewKind;
+            await Files.AddAsync(new DesignFile { DesignId = DesignId, Revision = rev, Kind = kind, Name = e.File.Name, Note = NewNote.Trim(), Added = DateTime.Now, Versions = [v] });
             NewNote = "";
             Toasts.Show($"Added {e.File.Name} to Rev {rev}.");
             await Load();

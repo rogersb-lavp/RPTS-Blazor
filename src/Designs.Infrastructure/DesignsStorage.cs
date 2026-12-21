@@ -90,7 +90,7 @@ public static class DesignsStorage
         (string Col, string Default)[] designColumns =
         [
             ("ReqNodes", "[]"), ("VvMethods", "[]"), ("VvActivities", "[]"), ("Scraps", "[]"), ("Interviews", "[]"),
-            ("Kind", "Hardware"), ("Software", "{}"), ("Parameters", "[]"),
+            ("Kind", "Hardware"), ("Software", "{}"), ("Parameters", "[]"), ("Print", "{}"),
         ];
         var sqlServer = db.Database.ProviderName?.Contains("SqlServer") == true;
         var conn = db.Database.GetDbConnection();
@@ -180,6 +180,10 @@ public static class ContentTypes
         ".png" => "image/png",
         ".jpg" or ".jpeg" => "image/jpeg",
         ".step" or ".stp" => "model/step",
+        ".stl" => "model/stl",
+        ".3mf" => "model/3mf",
+        ".obj" => "model/obj",
+        ".gcode" or ".gco" => "text/x-gcode",
         _ => "application/octet-stream",
     };
 }
