@@ -165,6 +165,7 @@
     {
         "C#" or "VB.NET" or "F#" => [".NET 10", ".NET 8", ".NET Framework 4.8", "Blazor Server", "Blazor WebAssembly", "ASP.NET Core MVC", "WinForms", "WPF", ".NET MAUI"],
         "Arduino C++" => ["Arduino AVR core", "ESP32 Arduino core", "ESP-IDF", "RP2040 Arduino core"],
+        "C" or "C++" when S.Toolchain.StartsWith("Code Composer") => ["HALCoGen + bare metal", "HALCoGen + FreeRTOS", "SafeRTOS", "SafeTI Diagnostic Library", "TI-RTOS", "MSP430 DriverLib", "C2000Ware"],
         "C" or "C++" => ["Bare metal", "FreeRTOS", "Zephyr", "STM32 HAL", "ESP-IDF", "Qt 6", "Win32", "CMake"],
         "TypeScript" or "JavaScript" => ["Node.js", "React", "Angular", "Vue", "Electron", "Express"],
         "Python" => ["Python 3.13", "Flask", "Django", "FastAPI", "PyQt", "MicroPython"],
@@ -177,6 +178,7 @@
         "Visual Studio" or "JetBrains Rider" => "dotnet build -c Release",
         "Arduino IDE" => "arduino-cli compile --fqbn arduino:avr:uno",
         "PlatformIO" => "pio run",
+        "Code Composer Studio (TI)" => "eclipsec -noSplash -data ws -application com.ti.ccstudio.apps.projectBuild -ccs.projects MyProject",
         _ => "How to build it",
     };
 
@@ -185,6 +187,7 @@
         "Visual Studio" or "JetBrains Rider" => "dotnet run",
         "Arduino IDE" => "arduino-cli upload -p COM3 --fqbn arduino:avr:uno",
         "PlatformIO" => "pio run -t upload",
+        "Code Composer Studio (TI)" => "dslite.bat --config=TMS570.ccxml -f MyProject.out",
         _ => "How to run or upload it",
     };
 

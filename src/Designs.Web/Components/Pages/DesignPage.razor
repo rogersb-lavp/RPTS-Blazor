@@ -375,7 +375,11 @@
         break;
 
     case "files":
-        <DesignFiles DesignId="D.Id" Revision="@D.Revision" Kind="D.Kind" OnChanged="FilesChanged" />
+        @if (D.Kind == ProjectKind.Hardware)
+        {
+            <KicadPanel D="D" Me="@Me" OnChange="Touch" OnSynced="KicadSynced" OnBom="ReviewKicadBom" />
+        }
+        <DesignFiles DesignId="D.Id" Revision="@D.Revision" Kind="D.Kind" Stamp="FilesStamp" OnChanged="FilesChanged" />
         break;
 
     case "releases":
@@ -908,6 +912,22 @@
         {
             Toasts.Show($"Couldn't read {e.File.Name}: {ex.Message}", error: true);
         }
+    }
+
+    private int FilesStamp;
+
+    private async Task KicadSynced()
+    {
+        FilesStamp++;
+        await FilesChanged();
+    }
+
+    /// <summary>Opens the BOM tab with a KiCad sync's BOM ready to review and apply.</summary>
+    private void ReviewKicadBom(string csv)
+    {
+        Kicad = KicadBom.Read(csv);
+        PlanKicad();
+        Tab = "bom";
     }
 
     private void PlanKicad() =>

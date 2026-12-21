@@ -14,4 +14,7 @@
     <Using Include="Xunit" />
     <ProjectReference Include="../../src/Designs.Core/Designs.Core.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <None Include="kicad-bom-sample.xml" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
 </Project>

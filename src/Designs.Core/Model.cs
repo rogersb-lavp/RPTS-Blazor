@@ -28,6 +28,8 @@ public sealed class Design
     public ProjectKind Kind { get; set; } = ProjectKind.Hardware;
     /// <summary>For software projects: the toolchain, language, what it builds into, and its Git repo.</summary>
     public SoftwareProfile Software { get; set; } = new();
+    /// <summary>For hardware: the KiCad project the design's files come from.</summary>
+    public KicadLink Kicad { get; set; } = new();
     /// <summary>For 3D parts: the CAD tool, material and print settings.</summary>
     public PrintProfile Print { get; set; } = new();
     /// <summary>Named numbers (supply voltage, current, mass…) that requirements are checked against.</summary>
@@ -364,6 +366,8 @@ public sealed class Part
     public DateTime Updated { get; set; } = DateTime.Now;
     /// <summary>Approved manufacturer parts (the AML): the actual parts you may buy for this number.</summary>
     public List<ManufacturerPart> Sources { get; set; } = [];
+    /// <summary>How the part appears in KiCad (symbol, footprint, value) when the library is used from KiCad.</summary>
+    public KicadPartInfo Kicad { get; set; } = new();
 
     /// <summary>The source to buy from first: the preferred approved one, else the first approved, else the first.</summary>
     public ManufacturerPart? Preferred =>

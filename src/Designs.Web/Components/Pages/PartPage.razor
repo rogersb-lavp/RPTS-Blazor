@@ -91,6 +91,18 @@
                 <div class="field"><label>Lead time (weeks)</label><input class="input" type="number" min="0" @bind="P.LeadTimeWeeks" @bind:after="Touch" /></div>
                 <div class="field wide"><label>Notes</label><textarea class="input" rows="2" @bind="P.Notes" @bind:after="Touch"></textarea></div>
             </div>
+            @{ var guess = KicadLib.Guess(P); }
+            <h3 class="sub-h" style="margin-top:16px">In KiCad</h3>
+            <div class="form-grid">
+                <div class="field"><label>Symbol</label><input class="input mono" @bind="P.Kicad.Symbol" @bind:after="Touch" placeholder="@(guess.Symbol.Length > 0 ? guess.Symbol : "e.g. Device:R")" /></div>
+                <div class="field"><label>Footprint</label><input class="input mono" @bind="P.Kicad.Footprint" @bind:after="Touch" placeholder="@(guess.Footprint.Length > 0 ? guess.Footprint : "e.g. Resistor_SMD:R_0603_1608Metric")" /></div>
+                <div class="field"><label>Value</label><input class="input" @bind="P.Kicad.Value" @bind:after="Touch" placeholder="@(guess.Value.Length > 0 ? guess.Value : "e.g. 10k")" /></div>
+                <div class="field"><label>Datasheet link</label><input class="input" @bind="P.Kicad.Datasheet" @bind:after="Touch" placeholder="https://" /></div>
+            </div>
+            <p class="muted" style="font-size:12.5px;margin:4px 0 0">
+                @if (KicadLib.Ready(P)) { <span>Shows in KiCad as <span class="mono">@KicadLib.Effective(P).Symbol</span>@(P.Kicad.Symbol.Length == 0 ? " (guessed from the description; type over it to change)" : "").</span> }
+                else { <span>Not offered in KiCad until it has a symbol@(P.Lifecycle == Lifecycle.Obsolete ? " (and obsolete parts are left out)" : "").</span> }
+            </p>
         </div>
     </section>
 

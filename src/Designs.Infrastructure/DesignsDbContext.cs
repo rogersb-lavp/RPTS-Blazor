@@ -49,6 +49,7 @@ public sealed class DesignsDbContext(DbContextOptions<DesignsDbContext> options)
             Json(e.Property(x => x.Software));
             Json(e.Property(x => x.Parameters));
             Json(e.Property(x => x.Print));
+            Json(e.Property(x => x.Kicad));
             Json(e.Property(x => x.TestRuns));
             Json(e.Property(x => x.TestLinks));
         });
@@ -65,6 +66,7 @@ public sealed class DesignsDbContext(DbContextOptions<DesignsDbContext> options)
             e.Property(x => x.UnitCost).HasPrecision(18, 4);
             e.Ignore(x => x.Preferred);
             Json(e.Property(x => x.Sources));
+            Json(e.Property(x => x.Kicad));
         });
 
         b.Entity<Supplier>(e =>

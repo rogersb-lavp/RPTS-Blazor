@@ -56,6 +56,40 @@ public static partial class KicadBom
     private static readonly string[] SupplierNames = ["digikey", "digi-key", "digikey_pn", "digi-key_pn", "digi-key part number", "dk", "mouser", "mouser part number", "lcsc", "lcsc part", "lcsc part #", "supplier part", "spn"];
 
     /// <summary>Reads the file's text. Problems lists anything skipped, in words a person can act on.</summary>
+    /// <summary>Turns KiCad's BOM netlist XML into a grouped CSV the BOM import reads.</summary>
+    public static string FromNetlist(System.Xml.Linq.XDocument x)
+    {
+        var comps = x.Descendants("comp").Select(c =>
+        {
+            var fields = c.Element("fields")?.Elements("field").ToDictionary(f => (string?)f.Attribute("name") ?? "", f => f.Value, StringComparer.OrdinalIgnoreCase)
+                         ?? new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            string F(params string[] names) => names.Select(n => fields.GetValueOrDefault(n, "")).FirstOrDefault(v => v.Length > 0) ?? "";
+            var props = c.Elements("property").ToDictionary(p => (string?)p.Attribute("name") ?? "", p => (string?)p.Attribute("value") ?? "", StringComparer.OrdinalIgnoreCase);
+            var dnp = props.ContainsKey("dnp") || props.ContainsKey("exclude_from_bom") || F("DNP", "Do Not Populate").Length > 0;
+            return new
+            {
+                Ref = (string?)c.Attribute("ref") ?? "",
+                Value = c.Element("value")?.Value ?? "",
+                Footprint = c.Element("footprint")?.Value ?? "",
+                Mpn = F("MPN", "Mfr Part Number", "Manufacturer Part Number", "PN", "Part Number"),
+                Maker = F("Manufacturer", "MFR", "Mfr"),
+                Desc = F("Description") is { Length: > 0 } d ? d : c.Element("description")?.Value ?? "",
+                Dnp = dnp,
+            };
+        }).Where(c => c.Ref.Length > 0 && !c.Ref.StartsWith('#')).ToList();
+        var sb = new System.Text.StringBuilder("Reference,Qty,Value,Footprint,MPN,Manufacturer,Description,DNP\n");
+        static string C(string s) => s.Contains(',') || s.Contains('"') ? $"\"{s.Replace("\"", "\"\"")}\"" : s;
+        foreach (var g in comps.GroupBy(c => (c.Value, c.Footprint, c.Mpn, c.Dnp)))
+        {
+            // Written one by one, as KiCad's own BOM export does; the BOM page compacts them for display.
+            var refs = string.Join(" ", g.Select(c => c.Ref).Order(RefOrder.Instance));
+            var f = g.First();
+            sb.AppendLine(string.Join(",", C(refs), g.Count(), C(f.Value), C(f.Footprint), C(f.Mpn), C(f.Maker), C(f.Desc), f.Dnp ? "DNP" : ""));
+        }
+        return sb.ToString();
+    }
+
+
     public static KicadRead Read(string text)
     {
         var problems = new List<string>();

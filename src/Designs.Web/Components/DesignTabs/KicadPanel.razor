@@ -1,0 +1,153 @@
+@inject KicadService Kicad
+@inject IFileStore Files
+@inject IBlobStore Blobs
+@inject IReleaseStore ReleaseStore
+@inject Toasts Toasts
+
+@* Links a hardware design to its KiCad project and pulls fresh outputs from it into the vault. *@
+
+<section class="panel kicad-link" style="margin-bottom:16px">
+    <div class="panel-head">
+        <h2><Icon Name="chip" Size="16" /> KiCad project</h2>
+        <span class="aside">
+            @if (D.Kicad.LastSync is { } t) { <span>Last synced @t.ToString("MMM d, h:mm tt") by @D.Kicad.LastSyncBy</span> }
+            else { <span>Not synced yet</span> }
+        </span>
+    </div>
+    <div class="panel-body">
+        <div class="upload-row">
+            <div class="field grow">
+                <label>Project folder or .kicad_pro file <span class="muted" style="font-weight:500">(on the computer the tracker runs on)</span></label>
+                <input class="input mono @(Where?.Problem is not null && D.Kicad.ProjectPath.Length > 0 ? "invalid" : "")" @bind="D.Kicad.ProjectPath" @bind:after="PathChanged" placeholder="C:\Users\you\Documents\KiCad\P139-node" />
+            </div>
+            <div class="field">
+                <button class="btn primary" @onclick="Sync" disabled="@(Busy || Locked || Where?.Problem is not null || D.Kicad.ProjectPath.Trim().Length == 0)">
+                    @(Busy ? "Running KiCad…" : $"Sync from KiCad into Rev {D.Revision}")
+                </button>
+            </div>
+        </div>
+        @if (D.Kicad.ProjectPath.Trim().Length > 0 && Where is { } w)
+        {
+            @if (w.Problem is { } p) { <p class="err" style="margin:6px 0 0">@p</p> }
+            else
+            {
+                <p class="muted" style="font-size:12.5px;margin:6px 0 0">Found @System.IO.Path.GetFileName(w.Pro)@(w.Sch is null ? "" : ", its schematic") @(w.Pcb is null ? "" : "and board").</p>
+            }
+        }
+        @if (Locked) { <p class="err" style="margin:6px 0 0">Rev @D.Revision is released and locked. Start the next revision to sync again.</p> }
+        <div class="ai-include" style="margin-top:10px">
+            <span class="muted">Make:</span>
+            @foreach (var (key, label) in KicadService.OutputChoices)
+            {
+                <label class="check"><input type="checkbox" checked="@D.Kicad.Outputs.Contains(key)" @onchange="e => Toggle(key, e.Value is true)" /> @label</label>
+            }
+        </div>
+        @if (Cli is null)
+        {
+            <p class="err" style="font-size:12.5px;margin:8px 0 0">KiCad's command-line tool wasn't found on this computer. Install KiCad 7 or newer, or set <span class="mono">Designs:KicadCli</span> to the path of kicad-cli.exe.</p>
+        }
+        @if (Result is { } r)
+        {
+            <div class="ai-result">
+                @if (r.Problem is { } rp) { <p class="err" style="margin:0 0 6px">@rp</p> }
+                @if (Stored.Count > 0)
+                {
+                    <p style="margin:0 0 6px"><b>Into the vault, Rev @D.Revision:</b></p>
+                    <ul class="gh-rel">@foreach (var s in Stored) { <li>@s</li> }</ul>
+                }
+                @if (r.BomCsv is not null)
+                {
+                    <button class="btn sm" style="margin-top:8px" @onclick="() => OnBom.InvokeAsync(r.BomCsv)">Review the BOM changes</button>
+                }
+                <details style="margin-top:8px"><summary class="muted">What KiCad said</summary><pre class="md-preview">@string.Join("\n", r.Log)</pre></details>
+            </div>
+        }
+        <p class="muted" style="font-size:12.5px;margin:10px 0 0">
+            Want your library parts inside KiCad? On the Parts library page, use <b>Use in KiCad</b> to get a library file KiCad reads straight from the tracker.
+        </p>
+    </div>
+</section>
+
+@code {
+    [Parameter, EditorRequired] public Design D { get; set; } = default!;
+    [Parameter] public string Me { get; set; } = "";
+    [Parameter] public EventCallback OnChange { get; set; }
+    [Parameter] public EventCallback OnSynced { get; set; }
+    [Parameter] public EventCallback<string> OnBom { get; set; }
+
+    private (string? Pro, string? Sch, string? Pcb, string? Problem)? Where;
+    private string? Cli;
+    private bool Busy, Locked;
+    private KicadSyncResult? Result;
+    private readonly List<string> Stored = [];
+
+    protected override async Task OnParametersSetAsync()
+    {
+        Cli = Kicad.FindCli();
+        if (D.Kicad.ProjectPath.Trim().Length > 0) Where = KicadService.Locate(D.Kicad.ProjectPath);
+        Locked = (await ReleaseStore.ListAsync(D.Id)).Any(r => r.Revision.Equals(D.Revision, StringComparison.OrdinalIgnoreCase));
+    }
+
+    private async Task PathChanged()
+    {
+        Where = D.Kicad.ProjectPath.Trim().Length > 0 ? KicadService.Locate(D.Kicad.ProjectPath) : null;
+        await OnChange.InvokeAsync();
+    }
+
+    private async Task Toggle(string key, bool on)
+    {
+        D.Kicad.Outputs.Remove(key);
+        if (on) D.Kicad.Outputs.Add(key);
+        await OnChange.InvokeAsync();
+    }
+
+    private async Task Sync()
+    {
+        Busy = true;
+        Stored.Clear();
+        Result = null;
+        StateHasChanged();
+        try
+        {
+            Result = await Kicad.SyncAsync(D.Kicad, D.Number, D.Revision);
+            var existing = await Files.ListAsync(D.Id);
+            foreach (var o in Result.Files)
+            {
+                await using var ms = new MemoryStream(o.Bytes);
+                var (key, size) = await Blobs.SaveAsync(ms);
+                var f = existing.FirstOrDefault(x => x.Revision.Equals(D.Revision, StringComparison.OrdinalIgnoreCase) && x.Name.Equals(o.FileName, StringComparison.OrdinalIgnoreCase));
+                var v = new FileVersion
+                {
+                    BlobKey = key, FileName = o.FileName, Size = size, Uploaded = DateTime.Now, UploadedBy = Me,
+                    ContentType = Designs.Infrastructure.ContentTypes.For(o.FileName), Comment = "Synced from KiCad",
+                };
+                if (f is null)
+                {
+                    v.Number = 1;
+                    await Files.AddAsync(new DesignFile { DesignId = D.Id, Revision = D.Revision, Kind = o.Kind, Name = o.FileName, Note = "From KiCad", Added = DateTime.Now, Versions = [v] });
+                    Stored.Add($"{o.FileName}: added");
+                }
+                else if (f.CheckedOutBy is { } who && who != Me)
+                {
+                    Stored.Add($"{o.FileName}: skipped, {who} has it checked out");
+                }
+                else
+                {
+                    v.Number = (f.Latest?.Number ?? 0) + 1;
+                    f.Versions.Add(v);
+                    await Files.UpdateAsync(f);
+                    Stored.Add($"{o.FileName}: version {v.Number}");
+                }
+            }
+            if (Result.Files.Count > 0)
+            {
+                D.Kicad.LastSync = DateTime.Now;
+                D.Kicad.LastSyncBy = Me;
+                await OnChange.InvokeAsync();
+                await OnSynced.InvokeAsync();
+                Toasts.Show($"Synced {Result.Files.Count} file{(Result.Files.Count == 1 ? "" : "s")} from KiCad.");
+            }
+        }
+        finally { Busy = false; }
+    }
+}

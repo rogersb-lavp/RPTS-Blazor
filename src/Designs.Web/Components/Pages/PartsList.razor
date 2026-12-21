@@ -13,9 +13,27 @@
     </div>
     <div class="actions">
         <button class="btn" @onclick="Export"><Icon Name="download" /> Export CSV</button>
+        <button class="btn" @onclick="() => ShowKicad = !ShowKicad"><Icon Name="chip" /> Use in KiCad</button>
         <button class="btn primary" @onclick="AddPart"><Icon Name="plus" /> New part</button>
     </div>
 </div>
+
+@if (ShowKicad)
+{
+    var ready = (All ?? []).Count(KicadLib.Ready);
+    <section class="panel" style="margin-bottom:16px">
+        <div class="panel-head"><h2>Use these parts in KiCad</h2><button class="btn ghost icon" aria-label="Close" @onclick="() => ShowKicad = false"><Icon Name="x" /></button></div>
+        <div class="panel-body">
+            <p style="margin-top:0">KiCad 8 and newer can read a library straight from the tracker. Parts you place then carry their P-number, MPN and manufacturer, so the BOM comes back matched. @ready of @(All?.Count ?? 0) parts are ready (they have a KiCad symbol, set or guessed, and aren't obsolete).</p>
+            <ol class="fmt-list">
+                <li><a class="btn sm" href="/kicad/library-file" download><Icon Name="download" Size="14" /> Download DTS Parts.kicad_httplib</a> It holds this tracker's address and a private key; keep it to yourself.</li>
+                <li>In KiCad: <b>Preferences → Manage Symbol Libraries → Global Libraries</b>, press <b>+</b>, set the library type to <b>HTTP</b>, and point it at the file.</li>
+                <li>In the schematic editor, <b>Add Symbol</b> shows a <b>DTS Parts</b> library, sorted by category.</li>
+            </ol>
+            <p class="muted" style="font-size:12.5px;margin-bottom:0">The tracker has to be running and reachable from KiCad at @Nav.BaseUri. Set a part's symbol and footprint on its page, under "In KiCad".</p>
+        </div>
+    </section>
+}
 
 <div class="toolbar">
     <div class="grow input-wrap">
@@ -76,6 +94,8 @@
 }
 
 @code {
+    private bool ShowKicad;
+
     private static readonly System.Globalization.CultureInfo Us = System.Globalization.CultureInfo.GetCultureInfo("en-US");
     private List<Part>? All;
     private List<Design> AllDesigns = [];

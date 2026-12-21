@@ -25,6 +25,7 @@ builder.Services.AddMemoryCache();
 builder.Services.AddSingleton<GitHubService>();
 builder.Services.AddHttpClient("printer");
 builder.Services.AddSingleton<PrinterService>();
+builder.Services.AddSingleton<KicadService>();
 
 // The shared shell from the Tracker Kit.
 builder.Services.AddTrackerKit(o =>
@@ -71,6 +72,7 @@ app.UseAuthorization();
 app.UseAntiforgery();
 
 app.MapStaticAssets().AllowAnonymous();
+KicadLibraryApi.Map(app);
 app.MapKitSignIn();
 
 // File downloads from the vault: any version of any file, for signed-in users.

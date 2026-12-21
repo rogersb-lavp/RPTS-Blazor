@@ -197,6 +197,8 @@ else
     [Parameter, EditorRequired] public int DesignId { get; set; }
     [Parameter, EditorRequired] public string Revision { get; set; } = "";
     [Parameter] public ProjectKind Kind { get; set; } = ProjectKind.Hardware;
+    /// <summary>Changes when files were added from elsewhere (a KiCad sync), so the list reloads.</summary>
+    [Parameter] public int Stamp { get; set; }
     [Parameter] public EventCallback OnChanged { get; set; }
 
     private const int MaxMb = 100;

@@ -54,6 +54,8 @@ public static class SoftwareCatalog
         new("Arduino IDE", ["Arduino C++", "C"], FirmwareOuts, ["Arduino Uno", "Arduino Mega", "Arduino Nano", "ESP32", "ESP8266", "Raspberry Pi Pico", "Other board"]),
         new("PlatformIO", ["C++", "C", "Arduino C++"], FirmwareOuts, ["ESP32", "STM32", "Arduino AVR", "nRF52", "RP2040", "Other board"]),
         new("Eclipse IDE", ["Java", "C", "C++", "Python"], ["Installable desktop app (Java)", "Console / command-line tool", "Web API / service", .. LibOuts, .. FirmwareOuts], [.. Pcs, .. Cloud, "Embedded target"]),
+        new("Code Composer Studio (TI)", ["C", "C++", "Assembly"], FirmwareOuts,
+            ["TI Hercules TMS570 (LaunchPad LAUNCHXL2-570LC43)", "TI Hercules TMS570LS12x", "TI Hercules RM57 / RM46", "TI MSP430", "TI C2000", "TI Tiva C / TM4C", "TI AM2x Sitara MCU", "Other TI board"]),
         new("STM32CubeIDE", ["C", "C++"], FirmwareOuts, ["STM32", "Other board"]),
         new("MPLAB X", ["C", "Assembly"], FirmwareOuts, ["PIC", "AVR", "dsPIC", "Other board"]),
         new("Keil µVision", ["C", "C++", "Assembly"], FirmwareOuts, ["ARM Cortex-M", "8051", "Other board"]),

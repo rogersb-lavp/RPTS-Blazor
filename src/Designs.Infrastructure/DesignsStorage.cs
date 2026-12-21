@@ -90,7 +90,7 @@ public static class DesignsStorage
         (string Col, string Default)[] designColumns =
         [
             ("ReqNodes", "[]"), ("VvMethods", "[]"), ("VvActivities", "[]"), ("Scraps", "[]"), ("Interviews", "[]"),
-            ("Kind", "Hardware"), ("Software", "{}"), ("Parameters", "[]"), ("Print", "{}"), ("TestRuns", "[]"), ("TestLinks", "[]"),
+            ("Kind", "Hardware"), ("Software", "{}"), ("Parameters", "[]"), ("Print", "{}"), ("TestRuns", "[]"), ("TestLinks", "[]"), ("Kicad", "{}"),
         ];
         var sqlServer = db.Database.ProviderName?.Contains("SqlServer") == true;
         var conn = db.Database.GetDbConnection();
@@ -114,6 +114,34 @@ public static class DesignsStorage
                     ? $"ALTER TABLE [Designs] ADD [{col}] {type} NOT NULL DEFAULT N'{lit}'"
                     : $"ALTER TABLE \"Designs\" ADD COLUMN \"{col}\" TEXT NOT NULL DEFAULT '{lit}'";
                 await db.Database.ExecuteSqlRawAsync(sql, ct);
+            }
+        }
+        finally { await db.Database.CloseConnectionAsync(); }
+        await AddPartColumnsAsync(db, ct);
+    }
+
+    /// <summary>The same for the Parts table.</summary>
+    private static async Task AddPartColumnsAsync(DesignsDbContext db, CancellationToken ct)
+    {
+        (string Col, string Default)[] partColumns = [("Kicad", "{}")];
+        var sqlServer = db.Database.ProviderName?.Contains("SqlServer") == true;
+        var conn = db.Database.GetDbConnection();
+        await db.Database.OpenConnectionAsync(ct);
+        try
+        {
+            var have = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            await using (var cmd = conn.CreateCommand())
+            {
+                cmd.CommandText = sqlServer ? "SELECT name FROM sys.columns WHERE object_id = OBJECT_ID('Parts')" : "SELECT name FROM pragma_table_info('Parts')";
+                await using var rd = await cmd.ExecuteReaderAsync(ct);
+                while (await rd.ReadAsync(ct)) have.Add(rd.GetString(0));
+            }
+            foreach (var (col, def) in partColumns.Where(c => !have.Contains(c.Col)))
+            {
+                var lit = def.Replace("{", "{{").Replace("}", "}}");
+                await db.Database.ExecuteSqlRawAsync(sqlServer
+                    ? $"ALTER TABLE [Parts] ADD [{col}] nvarchar(max) NOT NULL DEFAULT N'{lit}'"
+                    : $"ALTER TABLE \"Parts\" ADD COLUMN \"{col}\" TEXT NOT NULL DEFAULT '{lit}'", ct);
             }
         }
         finally { await db.Database.CloseConnectionAsync(); }
