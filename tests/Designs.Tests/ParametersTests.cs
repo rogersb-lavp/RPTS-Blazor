@@ -78,10 +78,21 @@ public class ParametersTests
     [InlineData("rogersb-lavp/P139PacketGenerator", "rogersb-lavp", "P139PacketGenerator")]
     [InlineData("git@github.com:a/b.git", "a", "b")]
     [InlineData("https://github.com/a/b/tree/main", "a", "b")]
+    [InlineData("https://github.com/rogersb-lavp/RPTS-Blazor?tab=readme-ov-file", "rogersb-lavp", "RPTS-Blazor")]
+    [InlineData("  https://github.com/rogersb-lavp/RPTS-Blazor/  ", "rogersb-lavp", "RPTS-Blazor")]
+    [InlineData("github.com/rogersb-lavp/P139PacketGenerator#readme", "rogersb-lavp", "P139PacketGenerator")]
     public void Reads_github_repos(string text, string owner, string repo)
     {
         var r = SoftwareCatalog.ParseRepo(text);
         Assert.Equal((owner, repo), r!.Value);
+    }
+
+    [Fact]
+    public void Explains_one_name_and_reads_the_branch()
+    {
+        Assert.Contains("only one name", SoftwareCatalog.ReadRepo("https://github.com/rogersb-lavp").Problem);
+        Assert.Contains("only one name", SoftwareCatalog.ReadRepo("RPTS-Blazor").Problem);
+        Assert.Equal("telemetry-blazor", SoftwareCatalog.ReadRepo("https://github.com/rogersb-lavp/P139PacketGenerator/tree/telemetry-blazor").Branch);
     }
 
     [Fact]

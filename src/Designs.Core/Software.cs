@@ -74,19 +74,28 @@ public static class SoftwareCatalog
     public static Toolchain? Find(string name) => Toolchains.FirstOrDefault(t => t.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
 
     /// <summary>"owner/name" from a GitHub URL or "owner/name", or null if it isn't one.</summary>
-    public static (string Owner, string Repo)? ParseRepo(string text)
+    public static (string Owner, string Repo)? ParseRepo(string text) => ReadRepo(text).Repo;
+
+    /// <summary>Reads a repo from what people paste: a repo page's address (with any ?tab=… or /tree/branch), a clone address, or owner/name.
+    /// Says what's wrong when it can't.</summary>
+    public static ((string Owner, string Repo)? Repo, string? Branch, string? Problem) ReadRepo(string text)
     {
-        var t = (text ?? "").Trim();
-        if (t.Length == 0) return null;
+        var t = (text ?? "").Trim().Trim('"', '\'', '<', '>');
+        if (t.Length == 0) return (null, null, null);
         t = t.Replace("git@github.com:", "https://github.com/", StringComparison.OrdinalIgnoreCase);
+        var cut = t.IndexOfAny(['?', '#']);
+        if (cut >= 0) t = t[..cut];
         var i = t.IndexOf("github.com/", StringComparison.OrdinalIgnoreCase);
         if (i >= 0) t = t[(i + "github.com/".Length)..];
-        else if (t.Contains("://")) return null;
+        else if (t.Contains("://")) return (null, null, "That address isn't on github.com.");
         var parts = t.Split('/', StringSplitOptions.RemoveEmptyEntries);
-        if (parts.Length < 2) return null;
+        if (parts.Length == 0) return (null, null, "Add the owner and the repo after github.com/, like rogersb-lavp/RPTS-Blazor.");
+        if (parts.Length == 1) return (null, null, $"\"{parts[0]}\" is only one name. A repo needs the owner and the repo, like rogersb-lavp/{(parts[0].Equals("rogersb-lavp", StringComparison.OrdinalIgnoreCase) ? "RPTS-Blazor" : parts[0])}.");
         var repo = parts[1].EndsWith(".git", StringComparison.OrdinalIgnoreCase) ? parts[1][..^4] : parts[1];
         bool Ok(string s) => s.Length > 0 && s.All(c => char.IsLetterOrDigit(c) || c is '-' or '_' or '.');
-        return Ok(parts[0]) && Ok(repo) ? (parts[0], repo) : null;
+        if (!Ok(parts[0]) || !Ok(repo)) return (null, null, "That doesn't look like a GitHub repo. Use owner/name or the repo's address.");
+        string? branch = parts.Length >= 4 && parts[2] is "tree" or "blob" ? string.Join('/', parts.Skip(3).Take(parts[2] == "blob" ? 1 : 99)) : null;
+        return ((parts[0], repo), branch, null);
     }
 
     /// <summary>The project's particulars as a Markdown file to keep in its repo (DTS-PROJECT.md).</summary>

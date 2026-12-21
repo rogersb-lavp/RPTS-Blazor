@@ -122,12 +122,22 @@
 @if (Section is "" or "repo")
 {
     <div class="form-grid">
+        @if (MyRepos.Count > 0)
+        {
+            <div class="field wide">
+                <label>Your repos</label>
+                <select class="input" value="@(SoftwareCatalog.ParseRepo(S.RepoUrl) is { } cur ? $"{cur.Owner}/{cur.Repo}" : "")" @onchange="PickRepo">
+                    <option value="">Pick one, or type the address below</option>
+                    @foreach (var r in MyRepos) { <option value="@r">@r</option> }
+                </select>
+            </div>
+        }
         <div class="field wide">
             <label>GitHub repo</label>
-            <input class="input @(RepoBad ? "invalid" : "")" @bind="S.RepoUrl" @bind:after="Changed" placeholder="https://github.com/owner/name  or  owner/name" />
-            @if (RepoBad)
+            <input class="input @(RepoProblem is null ? "" : "invalid")" value="@S.RepoUrl" @onchange="TypedRepo" placeholder="https://github.com/owner/name  or  owner/name" />
+            @if (RepoProblem is { } rp)
             {
-                <span class="err">That doesn't look like a GitHub repo. Use owner/name or the repo's address.</span>
+                <span class="err">@rp</span>
             }
         </div>
         <div class="field">
@@ -149,7 +159,34 @@
     private IEnumerable<string> Languages => Tc is { Languages.Length: > 0 } t ? t.Languages : SoftwareCatalog.Toolchains.SelectMany(x => x.Languages).Distinct();
     private IEnumerable<string> Outputs => Tc is { Outputs.Length: > 0 } t ? t.Outputs : SoftwareCatalog.Toolchains.SelectMany(x => x.Outputs).Distinct();
     private IEnumerable<string> RunsOn => Tc is { RunsOn.Length: > 0 } t ? t.RunsOn : SoftwareCatalog.Toolchains.SelectMany(x => x.RunsOn).Distinct();
-    private bool RepoBad => S.RepoUrl.Trim().Length > 0 && SoftwareCatalog.ParseRepo(S.RepoUrl) is null;
+    private string? RepoProblem => SoftwareCatalog.ReadRepo(S.RepoUrl).Problem;
+    private List<string> MyRepos = [];
+    [Inject] private GitHubService GitHub { get; set; } = default!;
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (Section is "" or "repo") MyRepos = await GitHub.MyReposAsync();
+    }
+
+    private async Task PickRepo(ChangeEventArgs e)
+    {
+        var v = e.Value?.ToString() ?? "";
+        if (v.Length == 0) return;
+        S.RepoUrl = $"https://github.com/{v}";
+        await Changed();
+    }
+
+    private async Task TypedRepo(ChangeEventArgs e)
+    {
+        S.RepoUrl = (e.Value?.ToString() ?? "").Trim();
+        // A pasted /tree/branch address also sets the branch, and the address is tidied to the repo's own.
+        if (SoftwareCatalog.ReadRepo(S.RepoUrl) is { Repo: { } r } read)
+        {
+            if (read.Branch is { Length: > 0 } b) S.Branch = b;
+            S.RepoUrl = $"https://github.com/{r.Owner}/{r.Repo}";
+        }
+        await Changed();
+    }
 
     private IEnumerable<string> Frameworks => S.Language switch
     {

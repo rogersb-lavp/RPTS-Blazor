@@ -95,6 +95,24 @@ public sealed class GitHubService(IHttpClientFactory http, IMemoryCache cache, I
         return r;
     }
 
+    /// <summary>The repos the server's token can see, newest push first, for a pick list (empty without a token).</summary>
+    public async Task<List<string>> MyReposAsync(CancellationToken ct = default)
+    {
+        if (!CanWrite) return [];
+        if (cache.TryGetValue("gh:myrepos", out List<string>? hit) && hit is not null) return hit;
+        var list = new List<string>();
+        try
+        {
+            using var c = Client();
+            using var res = await c.GetAsync("user/repos?per_page=100&sort=pushed", ct);
+            if (res.IsSuccessStatusCode)
+                list = JsonDocument.Parse(await res.Content.ReadAsStringAsync(ct)).RootElement.EnumerateArray().Select(x => Str(x, "full_name")).Where(n => n.Length > 0).ToList();
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException) { }
+        cache.Set("gh:myrepos", list, TimeSpan.FromMinutes(list.Count == 0 ? 0.5 : 5));
+        return list;
+    }
+
     /// <summary>Creates or updates DTS-PROJECT.md on the branch, as one commit.</summary>
     public async Task<GhResult<string>> WriteProjectFileAsync(string owner, string repo, string branch, string markdown, string who, CancellationToken ct = default)
     {
@@ -128,7 +146,7 @@ public sealed class GitHubService(IHttpClientFactory http, IMemoryCache cache, I
 
     private static GhResult<GhRepo> Fail(HttpStatusCode code) => new(null, code switch
     {
-        HttpStatusCode.NotFound => "GitHub says that repo doesn't exist, or it's private and the server has no token for it.",
+        HttpStatusCode.NotFound => "GitHub can't find that repo. Check the owner and name; if it's private, the token must be given access to this repo.",
         HttpStatusCode.Unauthorized => "GitHub refused the server's token. It may have expired.",
         HttpStatusCode.Forbidden => "GitHub refused (rate limit, or the token can't use this repo).",
         HttpStatusCode.Conflict or HttpStatusCode.UnprocessableEntity => "GitHub refused the change (the branch may be protected or missing).",
