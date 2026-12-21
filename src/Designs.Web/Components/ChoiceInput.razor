@@ -1,0 +1,49 @@
+@* A drop-down of suggestions with "Other…" for anything else. Unlike a datalist, every choice stays visible
+   once one is picked. *@
+
+<select class="input" value="@SelectValue" @onchange="Pick" aria-label="@Label">
+    <option value="">@Placeholder</option>
+    @foreach (var o in Options)
+    {
+        <option value="@o">@o</option>
+    }
+    <option value="@OtherKey">Other…</option>
+</select>
+@if (ShowOther)
+{
+    <input class="input" style="margin-top:6px" value="@Value" @onchange="Typed" placeholder="Type it in" aria-label="@Label (other)" />
+}
+
+@code {
+    [Parameter] public string Value { get; set; } = "";
+    [Parameter] public EventCallback<string> ValueChanged { get; set; }
+    [Parameter] public IEnumerable<string> Options { get; set; } = [];
+    [Parameter] public string Placeholder { get; set; } = "Choose…";
+    [Parameter] public string Label { get; set; } = "";
+
+    private const string OtherKey = "\u0001other";
+    private bool OtherPicked;
+    private bool Listed => Options.Contains(Value);
+    private bool ShowOther => OtherPicked || (Value.Length > 0 && !Listed);
+    private string SelectValue => ShowOther ? OtherKey : Value;
+
+    protected override void OnParametersSet()
+    {
+        if (Listed) OtherPicked = false;
+    }
+
+    private async Task Pick(ChangeEventArgs e)
+    {
+        var v = e.Value?.ToString() ?? "";
+        if (v == OtherKey)
+        {
+            OtherPicked = true;
+            if (Listed) await ValueChanged.InvokeAsync("");
+            return;
+        }
+        OtherPicked = false;
+        await ValueChanged.InvokeAsync(v);
+    }
+
+    private Task Typed(ChangeEventArgs e) => ValueChanged.InvokeAsync((e.Value?.ToString() ?? "").Trim());
+}

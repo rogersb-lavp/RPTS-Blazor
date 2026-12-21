@@ -34,13 +34,11 @@
         </div>
         <div class="field">
             <label>Language</label>
-            <input class="input" list="sw-lang-@Uid" @bind="S.Language" @bind:after="Changed" placeholder="Pick or type" />
-            <datalist id="sw-lang-@Uid">@foreach (var l in Languages) { <option value="@l"></option> }</datalist>
+            <ChoiceInput Value="@S.Language" ValueChanged="v => Set(() => S.Language = v)" Options="Languages" Label="Language" />
         </div>
         <div class="field">
             <label>Framework / runtime</label>
-            <input class="input" list="sw-fw-@Uid" @bind="S.Framework" @bind:after="Changed" placeholder="e.g. .NET 10, Blazor, Arduino AVR" />
-            <datalist id="sw-fw-@Uid">@foreach (var f in Frameworks) { <option value="@f"></option> }</datalist>
+            <ChoiceInput Value="@S.Framework" ValueChanged="v => Set(() => S.Framework = v)" Options="Frameworks" Label="Framework" />
         </div>
     </div>
 }
@@ -74,13 +72,11 @@
         }
         <div class="field">
             <label>Coding standard</label>
-            <input class="input" list="sw-cs-@Uid" @bind="S.CodingStandard" @bind:after="Changed" placeholder="e.g. MISRA C:2012" />
-            <datalist id="sw-cs-@Uid">@foreach (var x in Certification.CodingStandards) { <option value="@x"></option> }</datalist>
+            <ChoiceInput Value="@S.CodingStandard" ValueChanged="v => Set(() => S.CodingStandard = v)" Options="Certification.CodingStandards" Placeholder="None" Label="Coding standard" />
         </div>
         <div class="field">
             <label>Unit test framework</label>
-            <input class="input" list="sw-tf-@Uid" @bind="S.TestFramework" @bind:after="Changed" placeholder="e.g. GoogleTest" />
-            <datalist id="sw-tf-@Uid">@foreach (var x in Certification.TestFrameworks) { <option value="@x"></option> }</datalist>
+            <ChoiceInput Value="@S.TestFramework" ValueChanged="v => Set(() => S.TestFramework = v)" Options="Certification.TestFrameworks" Placeholder="None" Label="Unit test framework" />
         </div>
     </div>
 }
@@ -89,25 +85,15 @@
     <div class="form-grid">
         <div class="field">
             <label>What it builds into</label>
-            <input class="input" list="sw-out-@Uid" @bind="S.Output" @bind:after="Changed" placeholder="Pick or type" />
-            <datalist id="sw-out-@Uid">@foreach (var o in Outputs) { <option value="@o"></option> }</datalist>
+            <ChoiceInput Value="@S.Output" ValueChanged="v => Set(() => S.Output = v)" Options="Outputs" Label="What it builds into" />
         </div>
         <div class="field">
             <label>Runs on</label>
-            <input class="input" list="sw-runs-@Uid" @bind="S.RunsOn" @bind:after="Changed" placeholder="Pick or type" />
-            <datalist id="sw-runs-@Uid">@foreach (var r in RunsOn) { <option value="@r"></option> }</datalist>
+            <ChoiceInput Value="@S.RunsOn" ValueChanged="v => Set(() => S.RunsOn = v)" Options="RunsOn" Label="Runs on" />
         </div>
         <div class="field">
             <label>Built on</label>
-            <input class="input" list="sw-build-@Uid" @bind="S.BuildsOn" @bind:after="Changed" placeholder="e.g. Visual Studio 2026 on Windows 11" />
-            <datalist id="sw-build-@Uid">
-                <option value="Visual Studio 2026 on Windows 11"></option>
-                <option value="Developer's PC"></option>
-                <option value="GitHub Actions"></option>
-                <option value="Azure DevOps Pipelines"></option>
-                <option value="Arduino IDE on the bench PC"></option>
-                <option value="Linux build server"></option>
-            </datalist>
+            <ChoiceInput Value="@S.BuildsOn" ValueChanged="v => Set(() => S.BuildsOn = v)" Options="BuildPlaces" Label="Built on" />
         </div>
         <div class="field">
             <label>Runs with hardware</label>
@@ -118,6 +104,10 @@
                     <option value="@h.Id">@h.Number @h.Name</option>
                 }
             </select>
+            @if (Hardware.Count == 0)
+            {
+                <div class="muted mat-note">No hardware designs yet. Make the board under Designs later and link it here.</div>
+            }
         </div>
         <div class="field">
             <label>Build command</label>
@@ -200,7 +190,7 @@
         if (Tc is { Languages.Length: > 0 } t)
         {
             if (S.Language.Length > 0 && !t.Languages.Contains(S.Language)) S.Language = "";
-            if (S.Language.Length == 0) S.Language = t.Languages[0];
+            if (S.Language.Length == 0 && t.Languages.Length == 1) S.Language = t.Languages[0];
             if (S.Output.Length > 0 && !t.Outputs.Contains(S.Output)) S.Output = "";
             if (S.RunsOn.Length > 0 && !t.RunsOn.Contains(S.RunsOn)) S.RunsOn = "";
         }
@@ -226,4 +216,9 @@
     }
 
     private Task Changed() => OnChange.InvokeAsync();
+
+    private Task Set(Action set) { set(); return Changed(); }
+
+    private static readonly string[] BuildPlaces =
+        ["Visual Studio 2026 on Windows 11", "Code Composer Studio on the developer's PC", "Developer's PC", "GitHub Actions", "Azure DevOps Pipelines", "Arduino IDE on the bench PC", "Linux build server"];
 }
