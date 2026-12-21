@@ -47,6 +47,50 @@
             <div class="field wide"><label>Rationale</label><textarea class="input" rows="2" @bind="R.Rationale" @bind:after="Changed" placeholder="Why it's needed"></textarea></div>
         </div>
 
+        <h3 class="sub-h">Automatic check</h3>
+        @if (R.Check is null)
+        {
+            <p class="muted" style="margin:0 0 6px;font-size:13px">Tie the target to a parameter and it passes or fails by itself whenever the number changes.</p>
+            <button class="btn sm" @onclick="StartCheck"><Icon Name="plus" Size="14" /> Check against a parameter</button>
+        }
+        else
+        {
+            var c = R.Check;
+            var names = Design.Parameters.Select(p => p.Name.Trim()).Where(n => n.Length > 0).Concat(Parameters.Builtins).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+            <div class="chk-row">
+                <select class="input" @bind="c.Param" @bind:after="Changed" aria-label="Parameter">
+                    <option value="">Parameter…</option>
+                    @foreach (var n in names)
+                    {
+                        <option value="@n">@n</option>
+                    }
+                </select>
+                <select class="input" @bind="c.Op" @bind:after="Changed" aria-label="Comparison" style="max-width:120px">
+                    @foreach (var op in Enum.GetValues<CheckOp>())
+                    {
+                        <option value="@op">@Parameters.Symbol(op)</option>
+                    }
+                </select>
+                <input class="input mono" style="max-width:110px" @bind="c.Limit" @bind:event="oninput" @bind:after="Changed" placeholder="2.5" aria-label="Limit" />
+                @if (c.Op == CheckOp.Between)
+                {
+                    <span>and</span>
+                    <input class="input mono" style="max-width:110px" @bind="c.Limit2" @bind:event="oninput" @bind:after="Changed" placeholder="16" aria-label="Top of range" />
+                }
+                @if (c.Op == CheckOp.Equal)
+                {
+                    <span>±</span>
+                    <input class="input" type="number" step="0.1" min="0" style="max-width:80px" @bind="c.TolerancePct" @bind:after="Changed" aria-label="Tolerance percent" /><span>%</span>
+                }
+                <button class="btn ghost sm" @onclick="RemoveCheck">Remove</button>
+            </div>
+            <div style="margin-top:6px"><CheckChip R="Parameters.Check(c, Parameters.Evaluate(Design, Parts), Design)" /></div>
+            @if (Design.Parameters.Count == 0)
+            {
+                <p class="muted" style="font-size:12.5px;margin:6px 0 0">Add parameters under <b>Parameters</b> in the tree on the left.</p>
+            }
+        }
+
         @if (R.Question.Length > 0)
         {
             <h3 class="sub-h">From the requirement interview</h3>
@@ -186,6 +230,23 @@
     [Parameter] public EventCallback<Requirement> OnDelete { get; set; }
 
     private string ParentQ = "", RefPick = "";
+
+    private async Task StartCheck()
+    {
+        R.Check = new ReqCheck();
+        // Guess a limit from the target text, e.g. "≤ 2.5 W" or "9–16 V".
+        var m = System.Text.RegularExpressions.Regex.Matches(R.Target, @"\d+(?:\.\d+)?\s*[pnuµmkMG]?");
+        if (m.Count >= 2 && (R.Target.Contains('–') || R.Target.Contains(" to ") || R.Target.Contains('-'))) { R.Check.Op = CheckOp.Between; R.Check.Limit = m[0].Value.Trim(); R.Check.Limit2 = m[1].Value.Trim(); }
+        else if (m.Count >= 1) R.Check.Limit = m[0].Value.Trim();
+        if (R.Target.Contains('≥') || R.Target.Contains(">=") || R.Target.Contains("at least", StringComparison.OrdinalIgnoreCase) || R.Target.Contains("min", StringComparison.OrdinalIgnoreCase)) R.Check.Op = CheckOp.AtLeast;
+        await Changed();
+    }
+
+    private async Task RemoveCheck()
+    {
+        R.Check = null;
+        await Changed();
+    }
     private int AddActivityId;
 
     private List<Scrap> Sources => Design.Scraps.Where(s => R.ScrapIds.Contains(s.Id)).ToList();

@@ -1,0 +1,164 @@
+@inject GitHubService GitHub
+@inject IJSRuntime JS
+@inject Toasts Toasts
+@inject Who Who
+
+@* A software project's particulars and its GitHub repo, side by side. *@
+
+<div class="sw-grid">
+    <section class="panel">
+        <div class="panel-head"><h2>The software</h2><span class="aside">Save the project to keep changes.</span></div>
+        <div class="panel-body">
+            <SoftwareFields S="D.Software" Hardware="Hardware" OnChange="Changed" />
+        </div>
+    </section>
+
+    <section class="panel">
+        <div class="panel-head">
+            <h2>On GitHub</h2>
+            @if (Repo is { } r)
+            {
+                <div style="display:flex;gap:6px">
+                    <button class="btn ghost sm" @onclick="() => Load(true)" disabled="@Busy">Refresh</button>
+                    <a class="btn ghost sm" href="https://github.com/@r.Owner/@r.Repo" target="_blank" rel="noopener"><Icon Name="link" Size="14" /> Open repo</a>
+                </div>
+            }
+        </div>
+        <div class="panel-body">
+            @if (Repo is null)
+            {
+                <p class="muted">Add the GitHub repo on the left to see its latest commits, branches and releases here.</p>
+            }
+            else if (Busy && Info is null)
+            {
+                <p class="muted">Reading @Repo.Value.Owner/@Repo.Value.Repo…</p>
+            }
+            else if (Info?.Problem is { } p)
+            {
+                <p class="err">@p</p>
+            }
+            else if (Info?.Value is { } g)
+            {
+                <div class="gh-head">
+                    <b class="mono">@g.FullName</b>
+                    @if (g.Private) { <span class="tag light">Private</span> }
+                    @if (g.Language.Length > 0) { <span class="tag light">@g.Language</span> }
+                    <span class="muted">@g.OpenIssues open issues · last push @(g.Pushed?.ToString("MMM d, yyyy h:mm tt") ?? "—")</span>
+                </div>
+                @if (g.Description.Length > 0) { <p style="margin:6px 0 10px">@g.Description</p> }
+                @if (!g.Branches.Contains(Branch, StringComparer.OrdinalIgnoreCase) && g.Branches.Count > 0)
+                {
+                    <p class="err">There's no branch called @Branch. Branches: @string.Join(", ", g.Branches.Take(12)).</p>
+                }
+                <h3 class="gh-sub">Latest commits on @Branch</h3>
+                @if (g.Commits.Count == 0)
+                {
+                    <p class="muted">None found.</p>
+                }
+                else
+                {
+                    <table class="data compact">
+                        <tbody>
+                            @foreach (var c in g.Commits)
+                            {
+                                <tr>
+                                    <td class="mono" style="width:72px"><a href="@c.Url" target="_blank" rel="noopener">@c.Sha</a></td>
+                                    <td>@c.Message</td>
+                                    <td style="width:150px;font-size:12.5px" class="muted">@c.Author<br />@c.When.ToString("MMM d, h:mm tt")</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                }
+                <h3 class="gh-sub">Releases</h3>
+                @if (g.Releases.Count == 0)
+                {
+                    <p class="muted">No releases on GitHub yet.</p>
+                }
+                else
+                {
+                    <ul class="gh-rel">
+                        @foreach (var x in g.Releases)
+                        {
+                            <li><a href="@x.Url" target="_blank" rel="noopener"><b>@x.Tag</b></a> @x.Name <span class="muted">@(x.When == default ? "" : x.When.ToString("MMM d, yyyy"))@(x.Pre ? " · pre-release" : "")@(x.Draft ? " · draft" : "")</span></li>
+                        }
+                    </ul>
+                }
+                <div style="margin-top:4px" class="muted">@g.Branches.Count branch@(g.Branches.Count == 1 ? "" : "es")</div>
+            }
+
+            <h3 class="gh-sub" style="margin-top:20px">Keep the particulars in the repo</h3>
+            <p class="muted" style="margin:0 0 8px">@GitHubService.ProjectFile holds what this project is, how it's built, its requirements and tasks, so they travel with the code.</p>
+            <div style="display:flex;gap:8px;flex-wrap:wrap">
+                <button class="btn sm" @onclick="Download"><Icon Name="download" Size="14" /> Download @GitHubService.ProjectFile</button>
+                <button class="btn sm" @onclick="() => ShowMd = !ShowMd">@(ShowMd ? "Hide" : "Preview")</button>
+                @if (Repo is not null)
+                {
+                    <button class="btn primary sm" @onclick="Write" disabled="@(Busy || !GitHub.CanWrite || Dirty)" title="@(GitHub.CanWrite ? Dirty ? "Save the project first" : $"Commit {GitHubService.ProjectFile} to {Branch}" : "Needs a GitHub token on the server")">
+                        <Icon Name="upload" Size="14" /> Commit to @Branch
+                    </button>
+                }
+            </div>
+            @if (Repo is not null && !GitHub.CanWrite)
+            {
+                <p class="muted" style="font-size:12.5px;margin:6px 0 0">To commit from here, set <span class="mono">Designs:GitHubToken</span> on the server to a fine-grained token with Contents read and write on this repo. Until then, download the file and commit it yourself.</p>
+            }
+            @if (Dirty && Repo is not null && GitHub.CanWrite)
+            {
+                <p class="muted" style="font-size:12.5px;margin:6px 0 0">Save the project first, so the file matches what's saved.</p>
+            }
+            @if (ShowMd)
+            {
+                <pre class="md-preview">@SoftwareCatalog.ToMarkdown(D)</pre>
+            }
+        </div>
+    </section>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public Design D { get; set; } = default!;
+    [Parameter] public IReadOnlyList<Design> Hardware { get; set; } = [];
+    [Parameter] public bool Dirty { get; set; }
+    [Parameter] public EventCallback OnChange { get; set; }
+
+    private (string Owner, string Repo)? Repo => SoftwareCatalog.ParseRepo(D.Software.RepoUrl);
+    private string Branch => string.IsNullOrWhiteSpace(D.Software.Branch) ? Info?.Value?.DefaultBranch ?? "main" : D.Software.Branch.Trim();
+    private GhResult<GhRepo>? Info;
+    private string Loaded = "";
+    private bool Busy, ShowMd;
+
+    protected override async Task OnParametersSetAsync() => await Load(false);
+
+    private async Task Load(bool fresh)
+    {
+        var key = $"{Repo}@{D.Software.Branch}";
+        if (!fresh && key == Loaded) return;
+        Loaded = key;
+        Info = null;
+        if (Repo is not { } r) return;
+        Busy = true;
+        StateHasChanged();
+        Info = await GitHub.GetAsync(r.Owner, r.Repo, D.Software.Branch, fresh);
+        Busy = false;
+    }
+
+    private async Task Changed()
+    {
+        await OnChange.InvokeAsync();
+        await Load(false);
+    }
+
+    private async Task Download() =>
+        await JS.InvokeVoidAsync("kit.download", GitHubService.ProjectFile, "text/markdown", SoftwareCatalog.ToMarkdown(D));
+
+    private async Task Write()
+    {
+        if (Repo is not { } r) return;
+        Busy = true;
+        var res = await GitHub.WriteProjectFileAsync(r.Owner, r.Repo, Branch, SoftwareCatalog.ToMarkdown(D), await Who.NameAsync());
+        Busy = false;
+        if (res.Value is { } url) Toasts.Show($"Committed {GitHubService.ProjectFile} to {Branch}.");
+        else Toasts.Show(res.Problem ?? "GitHub refused the commit.", error: true);
+        await Load(true);
+    }
+}

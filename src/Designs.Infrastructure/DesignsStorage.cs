@@ -87,7 +87,11 @@ public static class DesignsStorage
     /// </summary>
     private static async Task AddMissingColumnsAsync(DesignsDbContext db, CancellationToken ct)
     {
-        string[] designColumns = ["ReqNodes", "VvMethods", "VvActivities", "Scraps", "Interviews"];
+        (string Col, string Default)[] designColumns =
+        [
+            ("ReqNodes", "[]"), ("VvMethods", "[]"), ("VvActivities", "[]"), ("Scraps", "[]"), ("Interviews", "[]"),
+            ("Kind", "Hardware"), ("Software", "{}"), ("Parameters", "[]"),
+        ];
         var sqlServer = db.Database.ProviderName?.Contains("SqlServer") == true;
         var conn = db.Database.GetDbConnection();
         await db.Database.OpenConnectionAsync(ct);
@@ -102,11 +106,13 @@ public static class DesignsStorage
                 await using var rd = await cmd.ExecuteReaderAsync(ct);
                 while (await rd.ReadAsync(ct)) have.Add(rd.GetString(0));
             }
-            foreach (var col in designColumns.Where(c => !have.Contains(c)))
+            foreach (var (col, def) in designColumns.Where(c => !have.Contains(c.Col)))
             {
+                var type = col == "Kind" ? "nvarchar(20)" : "nvarchar(max)";
+                var lit = def.Replace("{", "{{").Replace("}", "}}");   // raw SQL treats braces as placeholders
                 var sql = sqlServer
-                    ? $"ALTER TABLE [Designs] ADD [{col}] nvarchar(max) NOT NULL DEFAULT N'[]'"
-                    : $"ALTER TABLE \"Designs\" ADD COLUMN \"{col}\" TEXT NOT NULL DEFAULT '[]'";
+                    ? $"ALTER TABLE [Designs] ADD [{col}] {type} NOT NULL DEFAULT N'{lit}'"
+                    : $"ALTER TABLE \"Designs\" ADD COLUMN \"{col}\" TEXT NOT NULL DEFAULT '{lit}'";
                 await db.Database.ExecuteSqlRawAsync(sql, ct);
             }
         }

@@ -25,13 +25,14 @@
     return;
 }
 
-<div class="crumbs"><a href="/designs">Designs</a> / @D.Number</div>
+<div class="crumbs">@if (Sw) { <a href="/software">Software</a> } else { <a href="/designs">Designs</a> } / @D.Number</div>
 
 <div class="proj-head">
     <div>
         <div class="proj-code">
             <span class="shield">@D.Number</span>
-            <span class="tag light">Rev @D.Revision in work</span>
+            <span class="tag light">@(Sw ? "Version" : "Rev") @D.Revision in work</span>
+            @if (Sw) { <span class="tag kind-tag">Software</span> }
             @if (LastRelease is { } lr)
             {
                 <span class="tag good">Rev @lr.Revision released @lr.Released.ToString("MMM d, yyyy")</span>
@@ -41,7 +42,7 @@
         <h1 class="proj-title">@D.Name</h1>
         <div class="people">
             <div><span>Owner</span> <b>@Or(D.Owner)</b></div>
-            <div><span>Stage</span> <b>@D.Stage.Label()</b></div>
+            <div><span>Stage</span> <b>@D.Stage.Label(D.Kind)</b></div>
             <div><span>Target</span> <b>@(D.TargetDate?.ToString("MMM d, yyyy") ?? "Not set")</b></div>
             <div><span>Last changed</span> <b>@D.LastChanged.ToString("MMM d, yyyy h:mm tt")</b></div>
         </div>
@@ -84,8 +85,8 @@
             {
                 var idx = Array.IndexOf(Labels.Line, s);
                 var cur = Array.IndexOf(Labels.Line, D.Stage);
-                <button class="stage @(s == D.Stage ? "on" : idx < cur && cur >= 0 ? "past" : "")" @onclick="() => SetStage(s)" title="Set stage to @s.Label()">
-                    <span class="dot"></span>@s.Label()
+                <button class="stage @(s == D.Stage ? "on" : idx < cur && cur >= 0 ? "past" : "")" @onclick="() => SetStage(s)" title="Set stage to @s.Label(D.Kind)">
+                    <span class="dot"></span>@s.Label(D.Kind)
                 </button>
             }
             <button class="stage hold @(D.Stage == Stage.OnHold ? "on" : "")" @onclick="() => SetStage(Stage.OnHold)">On hold</button>
@@ -99,18 +100,21 @@
         </div>
         <div style="height:18px"></div>
         <section class="panel">
-            <div class="panel-head"><h2>About this design</h2></div>
+            <div class="panel-head"><h2>About this @(Sw ? "project" : "design")</h2></div>
             <div class="panel-body">
                 <div class="form-grid">
                     <div class="field wide"><label>Name</label><input class="input" @bind="D.Name" @bind:after="Touch" /></div>
                     <div class="field"><label>Number</label><input class="input" @bind="D.Number" @bind:after="Touch" /></div>
-                    <div class="field"><label>Revision</label><input class="input" @bind="D.Revision" @bind:after="Touch" /></div>
+                    <div class="field"><label>@(Sw ? "Version" : "Revision")</label><input class="input" @bind="D.Revision" @bind:after="Touch" /></div>
                     <div class="field"><label>Owner</label><input class="input" @bind="D.Owner" @bind:after="Touch" /></div>
                     <div class="field"><label>Start date</label><input class="input" type="date" @bind="D.StartDate" @bind:after="Touch" /></div>
                     <div class="field"><label>Target date</label><input class="input" type="date" @bind="D.TargetDate" @bind:after="Touch" /></div>
                     <div class="field"><label>Budget ($)</label><input class="input money" type="number" step="0.01" @bind="D.Budget" @bind:after="Touch" /></div>
                     <div class="field"><label>Spent so far ($)</label><input class="input money" type="number" step="0.01" @bind="D.Spent" @bind:after="Touch" /></div>
+                    @if (!Sw)
+                    {
                     <div class="field"><label>Units per build</label><input class="input" type="number" min="1" @bind="D.BuildQty" @bind:after="Touch" /></div>
+                    }
                     <div class="field wide"><label>Summary</label><textarea class="input" rows="3" @bind="D.Summary" @bind:after="Touch"></textarea></div>
                 </div>
             </div>
@@ -163,7 +167,7 @@
                                 <td><a class="rq-id" href="/requirements?design=@D.Id">@r.Identifier</a></td>
                                 <td class="rq-text"><ReqText Text="@r.Text" /></td>
                                 <td>@r.Target</td>
-                                <td><VStatus S="Reqs.Status(D, r)" /></td>
+                                <td><VStatus S="Reqs.Status(D, r)" />@if (r.Check is not null) { <div style="margin-top:4px"><CheckChip R="Parameters.Check(r.Check, ParamValues, D)" Short="true" /></div> }</td>
                             </tr>
                         }
                     </tbody>
@@ -350,6 +354,10 @@
                 </tbody>
             </table>
         </div>
+        break;
+
+    case "software":
+        <SoftwareTab D="D" Hardware="HardwareList" Dirty="Dirty" OnChange="Touch" />
         break;
 
     case "files":
@@ -581,7 +589,23 @@
     private IDisposable? _nav;
 
     private sealed record TabInfo(string Key, string Title, int Count);
-    private IEnumerable<TabInfo> TabList =>
+    private bool Sw => D?.Kind == ProjectKind.Software;
+    private Dictionary<string, ParamValue> ParamValues = new();
+    private List<Design> HardwareList = [];
+    private IEnumerable<TabInfo> TabList => Sw ? SoftwareTabs : HardwareTabs;
+    private IEnumerable<TabInfo> SoftwareTabs =>
+    [
+        new("overview", "Overview", 0),
+        new("software", "Software", 0),
+        new("notes", "Research notes", D!.Notes.Count),
+        new("reqs", "Requirements", D.Requirements.Count),
+        new("talk", "Conversations", D.Conversations.Count),
+        new("files", "Files", FileCount),
+        new("tasks", "Tasks", D.Tasks.Count),
+        new("changes", "Changes", D.Changes.Count),
+        new("releases", "Releases", ReleaseCount),
+    ];
+    private IEnumerable<TabInfo> HardwareTabs =>
     [
         new("overview", "Overview", 0),
         new("notes", "Research notes", D!.Notes.Count),
@@ -603,6 +627,7 @@
         await LoadParts();
         await Load();
         if (TabQuery is { Length: > 0 } t) Tab = t;
+        if (Sw) HardwareList = (await Store.ListAsync()).Where(d => d.Kind == ProjectKind.Hardware && d.Id != Id).OrderBy(d => d.Number).ToList();
     }
 
     protected override void OnAfterRender(bool firstRender)
@@ -630,6 +655,7 @@
     {
         if (D is null) return;
         M = DesignMetrics.For(D, PartsById);
+        ParamValues = Parameters.Evaluate(D, PartsById);
         BomRows = Bom.Rows(D, PartsById);
         TimelineRows = D.Tasks
             .Where(t => t.Start is not null || t.Due is not null)

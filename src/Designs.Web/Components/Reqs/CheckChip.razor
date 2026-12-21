@@ -1,0 +1,12 @@
+@* Automatic check result for one requirement: "✓ P_total = 1.9 W, needs ≤ 2.5 W". *@
+@if (R.State != CheckState.NotSet)
+{
+    <span class="chk @Css" title="@R.Text">@Icon @(Short ? Label : R.Text)</span>
+}
+@code {
+    [Parameter, EditorRequired] public CheckResult R { get; set; } = default!;
+    [Parameter] public bool Short { get; set; }
+    private string Css => R.State switch { CheckState.Pass => "pass", CheckState.Fail => "fail", _ => "none" };
+    private string Icon => R.State switch { CheckState.Pass => "✓", CheckState.Fail => "✗", _ => "?" };
+    private string Label => R.State switch { CheckState.Pass => "Check passes", CheckState.Fail => "Check fails", _ => "No value" };
+}

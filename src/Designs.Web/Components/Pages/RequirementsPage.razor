@@ -71,7 +71,10 @@ else
         <button class="rq-node l1 @(Sel == "methods" ? "on" : "")" @onclick="@(() => Select("methods"))"><Icon Name="check" Size="14" /> V&amp;V Methods <span class="rq-count">@D.VvMethods.Count</span></button>
         <button class="rq-node l1 @(Sel == "activities" ? "on" : "")" @onclick="@(() => Select("activities"))"><Icon Name="list" Size="14" /> Activities <span class="rq-count">@D.VvActivities.Count</span></button>
 
-        <button class="rq-node root @(Sel == "scraps" ? "on" : "")" @onclick="@(() => Select("scraps"))" style="margin-top:12px">
+        <button class="rq-node root @(Sel == "params" ? "on" : "")" @onclick="@(() => Select("params"))" style="margin-top:12px">
+            <Icon Name="compare" Size="15" /> Parameters <span class="rq-count">@D.Parameters.Count</span>
+        </button>
+        <button class="rq-node root @(Sel == "scraps" ? "on" : "")" @onclick="@(() => Select("scraps"))">
             <Icon Name="note" Size="15" /> Scraps <span class="rq-count hot">@LooseScraps</span>
         </button>
         <button class="rq-node root @(Sel == "interviews" ? "on" : "")" @onclick="@(() => Select("interviews"))">
@@ -156,6 +159,11 @@ else
                     </div>
                 </section>
             }
+        }
+        else if (Sel is "params")
+        {
+            <h2 class="rq-h">Parameters</h2>
+            <ParamsView Design="D" Parts="Parts" OnChanged="Touch" OnOpen="OpenReq" />
         }
         else if (Sel is "scraps")
         {
@@ -276,7 +284,7 @@ else
 
     private ReqNode? SelNode => Sel.StartsWith("node:") && int.TryParse(Sel[5..], out var id) ? D?.ReqNodes.FirstOrDefault(n => n.Id == id) : null;
     private ReqNode? SelDoc => SelNode is { IsFolder: false } n ? n : null;
-    private string SelTitle => Sel switch { "all" => "All requirements", "methods" => "V&V Methods", "activities" => "Activities", "scraps" => "Scraps", "templates" => "Folder layout", "interviews" => "Interviews", _ => SelNode?.Name ?? "" };
+    private string SelTitle => Sel switch { "all" => "All requirements", "methods" => "V&V Methods", "activities" => "Activities", "scraps" => "Scraps", "templates" => "Folder layout", "interviews" => "Interviews", "params" => "Parameters", _ => SelNode?.Name ?? "" };
     private int LooseScraps => D?.Scraps.Count(s => !s.Archived && D.Requirements.All(r => !r.ScrapIds.Contains(s.Id))) ?? 0;
 
     private List<Requirement> ScopeReqs
@@ -570,6 +578,7 @@ else
             fresh.VvActivities = D.VvActivities;
             fresh.Scraps = D.Scraps;
             fresh.Interviews = D.Interviews;
+            fresh.Parameters = D.Parameters;
             await Store.UpdateAsync(Copy.Deep(fresh));
             var sel = Sel;
             await Load();

@@ -29,7 +29,7 @@ public sealed class EfDesignStore(IDbContextFactory<DesignsDbContext> f) : IDesi
         await db.SaveChangesAsync(ct);
         if (string.IsNullOrWhiteSpace(design.Number))
         {
-            design.Number = $"D-{design.Id:000}";
+            design.Number = $"{(design.Kind == ProjectKind.Software ? "S" : "D")}-{design.Id:000}";
             await db.SaveChangesAsync(ct);
         }
         return design.Id;

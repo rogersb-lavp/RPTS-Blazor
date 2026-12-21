@@ -1,0 +1,100 @@
+@page "/software"
+@inject IDesignStore Store
+@inject NavigationManager Nav
+
+<PageTitle>Software · Design Tracker</PageTitle>
+
+<div class="page-head">
+    <div class="titles">
+        <h1>Software projects</h1>
+        <p>Projects that are only code. Firmware that goes on one of your boards lives in that board's design.</p>
+    </div>
+    <div class="actions">
+        <a class="btn primary" href="/software/new"><Icon Name="plus" /> New software project</a>
+    </div>
+</div>
+
+<div class="toolbar">
+    <div class="grow input-wrap">
+        <span class="prefix"><Icon Name="search" Size="15" /></span>
+        <input class="input" placeholder="Search by number, name, language or toolchain" @bind="Q" @bind:event="oninput" aria-label="Search software" />
+    </div>
+    <div class="seg" role="group" aria-label="Show">
+        @foreach (var s in new[] { "Active", "Released", "On hold", "All" })
+        {
+            <button class="@(Show == s ? "on" : "")" @onclick="() => Show = s">@s</button>
+        }
+    </div>
+</div>
+
+@if (All is null)
+{
+    <p class="muted">Loading…</p>
+}
+else if (All.Count == 0)
+{
+    <div class="empty"><h3>No software projects yet</h3><p>Start one with <a href="/software/new">New software project</a>: it asks what it does, the toolchain and language, what it builds into, and its GitHub repo.</p></div>
+}
+else
+{
+    var rows = Shown().ToList();
+    <div class="table-wrap">
+        <table class="data">
+            <thead>
+                <tr><th>Project</th><th>Name</th><th>Stage</th><th>Toolchain</th><th class="hide-sm">Builds into</th><th class="hide-sm">Runs on</th><th>Repo</th></tr>
+            </thead>
+            <tbody>
+                @foreach (var d in rows)
+                {
+                    var repo = SoftwareCatalog.ParseRepo(d.Software.RepoUrl);
+                    <tr class="link" @onclick='() => Nav.NavigateTo($"/designs/{d.Id}")'>
+                        <td class="code">@d.Number<div class="muted" style="font-weight:500;font-size:12.5px">v@(d.Revision)</div></td>
+                        <td class="name">
+                            <a href="/designs/@d.Id" @onclick:stopPropagation="true">@d.Name</a>
+                            <div class="muted" style="font-weight:500;font-size:13px">@(d.Summary.Length > 0 ? d.Summary : d.Owner)</div>
+                        </td>
+                        <td><span class="tag light">@d.Stage.Label(ProjectKind.Software)</span></td>
+                        <td>@Dash(d.Software.Toolchain)<div class="muted" style="font-size:12.5px">@d.Software.Language</div></td>
+                        <td class="hide-sm">@Dash(d.Software.Output)</td>
+                        <td class="hide-sm">@Dash(d.Software.RunsOn)</td>
+                        <td>
+                            @if (repo is { } r)
+                            {
+                                <a href="https://github.com/@r.Owner/@r.Repo" target="_blank" rel="noopener" @onclick:stopPropagation="true" class="mono">@r.Owner/@r.Repo</a>
+                            }
+                            else
+                            {
+                                <span class="muted">—</span>
+                            }
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+}
+
+@code {
+    private List<Design>? All;
+    private string Q = "", Show = "Active";
+
+    protected override async Task OnInitializedAsync() =>
+        All = (await Store.ListAsync()).Where(d => d.Kind == ProjectKind.Software).OrderBy(d => d.Number).ToList();
+
+    private IEnumerable<Design> Shown()
+    {
+        IEnumerable<Design> r = All ?? [];
+        r = Show switch
+        {
+            "Active" => r.Where(d => d.Stage is not (Stage.Production or Stage.OnHold)),
+            "Released" => r.Where(d => d.Stage == Stage.Production),
+            "On hold" => r.Where(d => d.Stage == Stage.OnHold),
+            _ => r,
+        };
+        var q = Q.Trim();
+        return q.Length == 0 ? r : r.Where(d => new[] { d.Number, d.Name, d.Owner, d.Software.Language, d.Software.Toolchain, d.Software.Output }
+            .Any(x => x.Contains(q, StringComparison.OrdinalIgnoreCase)));
+    }
+
+    private static string Dash(string s) => string.IsNullOrWhiteSpace(s) ? "—" : s;
+}

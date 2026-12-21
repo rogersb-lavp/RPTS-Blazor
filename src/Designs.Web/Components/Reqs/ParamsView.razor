@@ -1,0 +1,114 @@
+@* The design's parameters: named numbers and formulas that requirement checks read. Values work out live as you type. *@
+
+<p class="muted" style="margin:-4px 0 14px;max-width:80ch">
+    Give each number a name once, e.g. <span class="mono">V_in = 12</span>, <span class="mono">I_load = 180m</span>, and work others out with formulas such as
+    <span class="mono">=V_in * I_load</span>. Requirements checked against a parameter pass or fail on their own, and change the moment a value changes.
+</p>
+
+<div class="tab-actions" style="justify-content:space-between">
+    <span>
+        <span class="chk pass">✓ @Pass passing</span>
+        <span class="chk fail">✗ @Fail failing</span>
+        <span class="chk none">? @NoValue without a value</span>
+    </span>
+    <button class="btn primary sm" @onclick="Add"><Icon Name="plus" /> Add parameter</button>
+</div>
+
+@if (Design.Parameters.Count == 0)
+{
+    <div class="empty"><h3>No parameters yet</h3><p>Add the numbers your requirements are about: supply voltage, current, power, mass, size, range, latency, cost.</p></div>
+}
+else
+{
+    <div class="table-wrap">
+        <table class="data edit params">
+            <thead>
+                <tr><th style="width:150px">Name</th><th>Value or =formula</th><th style="width:90px">Unit</th><th style="width:140px" class="right">Works out to</th><th>Checked by</th><th>Note</th><th style="width:44px"></th></tr>
+            </thead>
+            <tbody>
+                @foreach (var p in Design.Parameters)
+                {
+                    Values.TryGetValue(p.Name.Trim(), out var v);
+                    var dup = Design.Parameters.Count(x => x.Name.Trim().Equals(p.Name.Trim(), StringComparison.OrdinalIgnoreCase)) > 1;
+                    var badName = p.Name.Trim().Length > 0 && !Parameters.ValidName(p.Name.Trim());
+                    <tr>
+                        <td>
+                            <input class="input cell mono @(dup || badName ? "invalid" : "")" @bind="p.Name" @bind:after="Changed" placeholder="V_in" aria-label="Name" />
+                            @if (dup) { <div class="err">Name used twice</div> }
+                            else if (badName) { <div class="err">Letters, digits, _; not a built-in name</div> }
+                        </td>
+                        <td>
+                            <input class="input cell mono @(v?.Error is not null ? "invalid" : "")" @bind="p.Expr" @bind:event="oninput" @bind:after="Changed" placeholder="12  or  =V_in * I_load" aria-label="Value or formula" />
+                            @if (v?.Error is { } e) { <div class="err">@e</div> }
+                        </td>
+                        <td><input class="input cell" @bind="p.Unit" @bind:after="Changed" placeholder="V" aria-label="Unit" /></td>
+                        <td class="right num"><b>@Parameters.Format(v?.Value, p.Unit)</b></td>
+                        <td>
+                            @foreach (var r in Parameters.UsedBy(Design, p.Name.Trim()))
+                            {
+                                var res = Parameters.Check(r.Check, Values, Design);
+                                <button class="rq-used chk-link @(res.State == CheckState.Pass ? "pass" : res.State == CheckState.Fail ? "fail" : "")" title="@res.Text" @onclick="() => OnOpen.InvokeAsync(r)">@(res.State == CheckState.Pass ? "✓" : res.State == CheckState.Fail ? "✗" : "?") @r.Identifier</button>
+                            }
+                        </td>
+                        <td><input class="input cell" @bind="p.Note" @bind:after="Changed" placeholder="Where it comes from" aria-label="Note" /></td>
+                        <td><button class="btn ghost icon" aria-label="Delete @p.Name" title="Delete" @onclick="() => Remove(p)"><Icon Name="trash" Size="15" /></button></td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+}
+
+<details class="params-help">
+    <summary>Formulas and built-in numbers</summary>
+    <p>Start a formula with <span class="mono">=</span>. Use + − * / ^ and brackets, other parameters by name, and
+        <span class="mono">min max abs sqrt round sum log10 ln exp</span>. Values can use prefixes: <span class="mono">3.3 · 500m · 4.7k · 4k7 · 2.2u · 1e-3</span>.</p>
+    <p>Built in, from the design itself:
+        @foreach (var b in Parameters.Builtins)
+        {
+            Values.TryGetValue(b, out var bv);
+            <span class="mono builtin">@b = @Parameters.Format(bv?.Value)</span>
+        }
+    </p>
+</details>
+
+@code {
+    [Parameter, EditorRequired] public Design Design { get; set; } = default!;
+    [Parameter] public IReadOnlyDictionary<int, Part>? Parts { get; set; }
+    [Parameter] public EventCallback OnChanged { get; set; }
+    [Parameter] public EventCallback<Requirement> OnOpen { get; set; }
+
+    private Dictionary<string, ParamValue> Values = new(StringComparer.OrdinalIgnoreCase);
+    private int Pass, Fail, NoValue;
+
+    protected override void OnParametersSet() => Recalc();
+
+    private void Recalc()
+    {
+        Values = Parameters.Evaluate(Design, Parts);
+        var states = Design.Requirements.Select(r => Parameters.Check(r.Check, Values, Design).State).ToList();
+        Pass = states.Count(s => s == CheckState.Pass);
+        Fail = states.Count(s => s == CheckState.Fail);
+        NoValue = states.Count(s => s == CheckState.NoValue);
+    }
+
+    private async Task Changed()
+    {
+        Recalc();
+        await OnChanged.InvokeAsync();
+    }
+
+    private async Task Add()
+    {
+        var n = 1;
+        while (Design.Parameters.Any(p => p.Name.Equals($"P{n}", StringComparison.OrdinalIgnoreCase))) n++;
+        Design.Parameters.Add(new Parameter { Id = Design.Parameters.Select(p => p.Id).DefaultIfEmpty().Max() + 1, Name = $"P{n}" });
+        await Changed();
+    }
+
+    private async Task Remove(Parameter p)
+    {
+        Design.Parameters.Remove(p);
+        await Changed();
+    }
+}

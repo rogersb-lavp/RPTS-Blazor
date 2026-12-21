@@ -107,6 +107,18 @@ public static class Labels
 
     public static string Label(this Stage s) => s == Stage.OnHold ? "On hold" : s.ToString();
 
+    /// <summary>The stage's name as a software project uses it (Schematic is Design, Layout is Coding…).</summary>
+    public static string Label(this Stage s, ProjectKind kind) => kind != ProjectKind.Software ? s.Label() : s switch
+    {
+        Stage.Research => "Requirements",
+        Stage.Schematic => "Design",
+        Stage.Layout => "Coding",
+        Stage.Prototype => "Alpha / beta",
+        Stage.Test => "Testing",
+        Stage.Production => "Released",
+        _ => s.Label(),
+    };
+
     /// <summary>The stages a design moves through, in order (On hold sits outside the line).</summary>
     public static readonly Stage[] Line = [Stage.Concept, Stage.Research, Stage.Schematic, Stage.Layout, Stage.Prototype, Stage.Test, Stage.Production];
 

@@ -1,0 +1,174 @@
+@* The software project's particulars: toolchain, language, what it builds into, where it runs, its repo.
+   Every box offers a list but takes anything typed. Section picks which group to show (the wizard shows one
+   at a time; the Software tab shows them all). *@
+
+@if (Section is "" or "what")
+{
+    <div class="form-grid">
+        <div class="field wide">
+            <label>What does it do?</label>
+            <textarea class="input" rows="3" @bind="S.Purpose" @bind:after="Changed" placeholder="e.g. Sends P139 packets over UDP and checks each one comes back intact"></textarea>
+        </div>
+        <div class="field wide">
+            <label>What does it need?</label>
+            <textarea class="input" rows="3" @bind="S.Needs" @bind:after="Changed" placeholder="Hardware, services, accounts, libraries, data, people"></textarea>
+        </div>
+    </div>
+}
+@if (Section is "" or "how")
+{
+    <div class="form-grid">
+        <div class="field">
+            <label>Toolchain / IDE</label>
+            <select class="input" value="@ToolchainChoice" @onchange="PickToolchain">
+                <option value="">Choose…</option>
+                @foreach (var t in SoftwareCatalog.Toolchains)
+                {
+                    <option value="@t.Name">@t.Name</option>
+                }
+            </select>
+            @if (ToolchainChoice == "Other")
+            {
+                <input class="input" style="margin-top:6px" @bind="S.Toolchain" @bind:after="Changed" placeholder="Name the IDE or toolchain" />
+            }
+        </div>
+        <div class="field">
+            <label>Language</label>
+            <input class="input" list="sw-lang-@Uid" @bind="S.Language" @bind:after="Changed" placeholder="Pick or type" />
+            <datalist id="sw-lang-@Uid">@foreach (var l in Languages) { <option value="@l"></option> }</datalist>
+        </div>
+        <div class="field">
+            <label>Framework / runtime</label>
+            <input class="input" list="sw-fw-@Uid" @bind="S.Framework" @bind:after="Changed" placeholder="e.g. .NET 10, Blazor, Arduino AVR" />
+            <datalist id="sw-fw-@Uid">@foreach (var f in Frameworks) { <option value="@f"></option> }</datalist>
+        </div>
+    </div>
+}
+@if (Section is "" or "output")
+{
+    <div class="form-grid">
+        <div class="field">
+            <label>What it builds into</label>
+            <input class="input" list="sw-out-@Uid" @bind="S.Output" @bind:after="Changed" placeholder="Pick or type" />
+            <datalist id="sw-out-@Uid">@foreach (var o in Outputs) { <option value="@o"></option> }</datalist>
+        </div>
+        <div class="field">
+            <label>Runs on</label>
+            <input class="input" list="sw-runs-@Uid" @bind="S.RunsOn" @bind:after="Changed" placeholder="Pick or type" />
+            <datalist id="sw-runs-@Uid">@foreach (var r in RunsOn) { <option value="@r"></option> }</datalist>
+        </div>
+        <div class="field">
+            <label>Built on</label>
+            <input class="input" list="sw-build-@Uid" @bind="S.BuildsOn" @bind:after="Changed" placeholder="e.g. Visual Studio 2026 on Windows 11" />
+            <datalist id="sw-build-@Uid">
+                <option value="Visual Studio 2026 on Windows 11"></option>
+                <option value="Developer's PC"></option>
+                <option value="GitHub Actions"></option>
+                <option value="Azure DevOps Pipelines"></option>
+                <option value="Arduino IDE on the bench PC"></option>
+                <option value="Linux build server"></option>
+            </datalist>
+        </div>
+        <div class="field">
+            <label>Runs with hardware</label>
+            <select class="input" value="@(S.HardwareDesignId?.ToString() ?? "")" @onchange="PickHardware">
+                <option value="">None</option>
+                @foreach (var h in Hardware)
+                {
+                    <option value="@h.Id">@h.Number @h.Name</option>
+                }
+            </select>
+        </div>
+        <div class="field">
+            <label>Build command</label>
+            <input class="input mono" @bind="S.BuildCommand" @bind:after="Changed" placeholder="@BuildHint" />
+        </div>
+        <div class="field">
+            <label>Run / upload command</label>
+            <input class="input mono" @bind="S.RunCommand" @bind:after="Changed" placeholder="@RunHint" />
+        </div>
+    </div>
+}
+@if (Section is "" or "repo")
+{
+    <div class="form-grid">
+        <div class="field wide">
+            <label>GitHub repo</label>
+            <input class="input @(RepoBad ? "invalid" : "")" @bind="S.RepoUrl" @bind:after="Changed" placeholder="https://github.com/owner/name  or  owner/name" />
+            @if (RepoBad)
+            {
+                <span class="err">That doesn't look like a GitHub repo. Use owner/name or the repo's address.</span>
+            }
+        </div>
+        <div class="field">
+            <label>Branch</label>
+            <input class="input" @bind="S.Branch" @bind:after="Changed" placeholder="main" />
+        </div>
+    </div>
+}
+
+@code {
+    [Parameter, EditorRequired] public SoftwareProfile S { get; set; } = default!;
+    [Parameter] public string Section { get; set; } = "";
+    [Parameter] public IReadOnlyList<Design> Hardware { get; set; } = [];
+    [Parameter] public EventCallback OnChange { get; set; }
+
+    private readonly string Uid = Guid.NewGuid().ToString("N")[..6];
+    private Toolchain? Tc => SoftwareCatalog.Find(S.Toolchain);
+    private string ToolchainChoice => S.Toolchain.Length == 0 ? "" : Tc?.Name ?? "Other";
+    private IEnumerable<string> Languages => Tc is { Languages.Length: > 0 } t ? t.Languages : SoftwareCatalog.Toolchains.SelectMany(x => x.Languages).Distinct();
+    private IEnumerable<string> Outputs => Tc is { Outputs.Length: > 0 } t ? t.Outputs : SoftwareCatalog.Toolchains.SelectMany(x => x.Outputs).Distinct();
+    private IEnumerable<string> RunsOn => Tc is { RunsOn.Length: > 0 } t ? t.RunsOn : SoftwareCatalog.Toolchains.SelectMany(x => x.RunsOn).Distinct();
+    private bool RepoBad => S.RepoUrl.Trim().Length > 0 && SoftwareCatalog.ParseRepo(S.RepoUrl) is null;
+
+    private IEnumerable<string> Frameworks => S.Language switch
+    {
+        "C#" or "VB.NET" or "F#" => [".NET 10", ".NET 8", ".NET Framework 4.8", "Blazor Server", "Blazor WebAssembly", "ASP.NET Core MVC", "WinForms", "WPF", ".NET MAUI"],
+        "Arduino C++" => ["Arduino AVR core", "ESP32 Arduino core", "ESP-IDF", "RP2040 Arduino core"],
+        "C" or "C++" => ["Bare metal", "FreeRTOS", "Zephyr", "STM32 HAL", "ESP-IDF", "Qt 6", "Win32", "CMake"],
+        "TypeScript" or "JavaScript" => ["Node.js", "React", "Angular", "Vue", "Electron", "Express"],
+        "Python" => ["Python 3.13", "Flask", "Django", "FastAPI", "PyQt", "MicroPython"],
+        "Java" or "Kotlin" => ["Java 21", "Spring Boot", "JavaFX", "Android SDK"],
+        _ => [],
+    };
+
+    private string BuildHint => Tc?.Name switch
+    {
+        "Visual Studio" or "JetBrains Rider" => "dotnet build -c Release",
+        "Arduino IDE" => "arduino-cli compile --fqbn arduino:avr:uno",
+        "PlatformIO" => "pio run",
+        _ => "How to build it",
+    };
+
+    private string RunHint => Tc?.Name switch
+    {
+        "Visual Studio" or "JetBrains Rider" => "dotnet run",
+        "Arduino IDE" => "arduino-cli upload -p COM3 --fqbn arduino:avr:uno",
+        "PlatformIO" => "pio run -t upload",
+        _ => "How to run or upload it",
+    };
+
+    private async Task PickToolchain(ChangeEventArgs e)
+    {
+        var v = e.Value?.ToString() ?? "";
+        S.Toolchain = v == "Other" ? (Tc is null ? S.Toolchain : "") : v;
+        if (v == "Other" && S.Toolchain.Length == 0) S.Toolchain = "Other";
+        // Keep choices that still fit; clear ones that belong to another toolchain.
+        if (Tc is { Languages.Length: > 0 } t)
+        {
+            if (S.Language.Length > 0 && !t.Languages.Contains(S.Language)) S.Language = "";
+            if (S.Language.Length == 0) S.Language = t.Languages[0];
+            if (S.Output.Length > 0 && !t.Outputs.Contains(S.Output)) S.Output = "";
+            if (S.RunsOn.Length > 0 && !t.RunsOn.Contains(S.RunsOn)) S.RunsOn = "";
+        }
+        await Changed();
+    }
+
+    private async Task PickHardware(ChangeEventArgs e)
+    {
+        S.HardwareDesignId = int.TryParse(e.Value?.ToString(), out var id) ? id : null;
+        await Changed();
+    }
+
+    private Task Changed() => OnChange.InvokeAsync();
+}

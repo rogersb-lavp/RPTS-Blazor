@@ -8,6 +8,9 @@ public enum Lifecycle { Active, NotForNewDesigns, Obsolete, Unknown }
 
 public enum Channel { Email, Call, Meeting, Message }
 
+/// <summary>Whether a project is a piece of hardware (with any firmware on it) or software on its own.</summary>
+public enum ProjectKind { Hardware, Software }
+
 public enum FileKind { Schematic, Gerber, Drill, BomExport, PickAndPlace, Cad3D, Firmware, Datasheet, TestReport, Other }
 
 /// <summary>
@@ -21,6 +24,12 @@ public sealed class Design
     public int Id { get; set; }
     public string Number { get; set; } = "";
     public string Name { get; set; } = "";
+    /// <summary>Hardware (a board, module, cable or device, firmware included) or a software-only project.</summary>
+    public ProjectKind Kind { get; set; } = ProjectKind.Hardware;
+    /// <summary>For software projects: the toolchain, language, what it builds into, and its Git repo.</summary>
+    public SoftwareProfile Software { get; set; } = new();
+    /// <summary>Named numbers (supply voltage, current, mass…) that requirements are checked against.</summary>
+    public List<Parameter> Parameters { get; set; } = [];
     public string Summary { get; set; } = "";
     public string Revision { get; set; } = "A";
     public Stage Stage { get; set; } = Stage.Concept;
@@ -98,6 +107,8 @@ public sealed class Requirement
     public int? InterviewId { get; set; }
     public string Question { get; set; } = "";
     public string Answer { get; set; } = "";
+    /// <summary>An automatic check against one of the design's parameters, e.g. P_total ≤ 2.5 W.</summary>
+    public ReqCheck? Check { get; set; }
 }
 
 /// <summary>A folder or a document in the requirements tree.</summary>

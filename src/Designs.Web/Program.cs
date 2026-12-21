@@ -20,6 +20,9 @@ builder.Services.AddDesignsStorage(storage, builder.Environment.ContentRootPath)
 builder.Services.AddScoped<ISearchProvider, DesignSearch>();
 builder.Services.AddScoped<Who>();
 builder.Services.AddScoped<DesignImporter>();
+builder.Services.AddHttpClient("github");
+builder.Services.AddMemoryCache();
+builder.Services.AddSingleton<GitHubService>();
 
 // The shared shell from the Tracker Kit.
 builder.Services.AddTrackerKit(o =>
@@ -30,6 +33,7 @@ builder.Services.AddTrackerKit(o =>
     [
         new("/", "dashboard", "Dashboard", ExactMatch: true),
         new("/designs", "chip", "Designs"),
+        new("/software", "rows", "Software"),
         new("/requirements", "target", "Requirements", Group: "Design flow"),
         new("/design-cad", "file", "Design & CAD"),
         new("/bom-config", "list", "BOM & Config"),

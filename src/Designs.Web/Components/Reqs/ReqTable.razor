@@ -58,7 +58,7 @@ else
                                 <span class="muted" style="font-size:12.5px">None yet</span>
                             }
                         </td>
-                        <td><VStatus S="Reqs.Status(Design, r)" /></td>
+                        <td><VStatus S="Reqs.Status(Design, r)" />@if (r.Check is not null) { <div style="margin-top:4px"><CheckChip R="Parameters.Check(r.Check, Values, Design)" Short="true" /></div> }</td>
                     </tr>
                 }
             </tbody>
@@ -67,6 +67,8 @@ else
 }
 
 @code {
+    private Dictionary<string, ParamValue> Values = new();
+    protected override void OnParametersSet() => Values = Parameters.Evaluate(Design);
     [Parameter, EditorRequired] public Design Design { get; set; } = default!;
     [Parameter, EditorRequired] public List<Requirement> Rows { get; set; } = [];
     [Parameter] public bool CanAdd { get; set; }

@@ -1,0 +1,142 @@
+@page "/software/new"
+@inject IDesignStore Store
+@inject NavigationManager Nav
+@inject Toasts Toasts
+@inject Who Who
+@inject GitHubService GitHub
+
+<PageTitle>New software project · Design Tracker</PageTitle>
+
+<div class="crumbs"><a href="/software">Software</a> / New software project</div>
+<div class="page-head">
+    <div class="titles">
+        <h1>New software project</h1>
+        <p>For a project that is only code. Firmware for a board of yours belongs in that board's design instead.</p>
+    </div>
+</div>
+
+<ol class="wiz-steps">
+    @for (var i = 0; i < Steps.Length; i++)
+    {
+        var n = i;
+        <li class="@(n == Step ? "on" : n < Step ? "done" : "")"><button @onclick="() => Go(n)"><span>@(n + 1)</span> @Steps[n]</button></li>
+    }
+</ol>
+
+<section class="panel">
+    <div class="panel-body">
+        @switch (Step)
+        {
+            case 0:
+                <div class="form-grid">
+                    <div class="field wide">
+                        <label for="name">Name</label>
+                        <input id="name" class="input @(ShowErrors && string.IsNullOrWhiteSpace(D.Name) ? "invalid" : "")" @bind="D.Name" placeholder="e.g. P139 soak tester" />
+                        @if (ShowErrors && string.IsNullOrWhiteSpace(D.Name))
+                        {
+                            <span class="err">Give the project a name.</span>
+                        }
+                    </div>
+                    <div class="field"><label>Owner</label><input class="input" @bind="D.Owner" /></div>
+                    <div class="field"><label>Start date</label><input class="input" type="date" @bind="D.StartDate" /></div>
+                    <div class="field"><label>Target date</label><input class="input" type="date" @bind="D.TargetDate" /></div>
+                    <div class="field"><label>Version</label><input class="input" @bind="D.Revision" /></div>
+                    <div class="field wide"><label>Summary</label><input class="input" @bind="D.Summary" placeholder="One line people will see in the list" /></div>
+                </div>
+                <div style="height:12px"></div>
+                <SoftwareFields S="D.Software" Section="what" />
+                break;
+            case 1:
+                <SoftwareFields S="D.Software" Section="how" />
+                break;
+            case 2:
+                <SoftwareFields S="D.Software" Section="output" Hardware="HardwareList" />
+                break;
+            case 3:
+                <SoftwareFields S="D.Software" Section="repo" OnChange="() => Repo = null" />
+                <div style="display:flex;gap:10px;align-items:center;margin-top:8px;flex-wrap:wrap">
+                    <button class="btn sm" @onclick="CheckRepo" disabled="@(Checking || SoftwareCatalog.ParseRepo(D.Software.RepoUrl) is null)">@(Checking ? "Checking…" : "Check the repo")</button>
+                    @if (Repo?.Value is { } r)
+                    {
+                        <span class="tag good"><Icon Name="check" Size="13" /> Found @r.FullName: @r.Commits.Count recent commits, default branch @r.DefaultBranch</span>
+                    }
+                    else if (Repo?.Problem is { } p)
+                    {
+                        <span class="err">@p</span>
+                    }
+                    <span class="muted">You can leave this empty and add the repo later.</span>
+                </div>
+                <h3 style="margin:22px 0 8px">Check it over</h3>
+                <table class="data compact summary-table">
+                    <tbody>
+                        <tr><th>Name</th><td>@Or(D.Name)</td></tr>
+                        <tr><th>Does</th><td>@Or(D.Software.Purpose)</td></tr>
+                        <tr><th>Needs</th><td>@Or(D.Software.Needs)</td></tr>
+                        <tr><th>Toolchain</th><td>@Or(D.Software.Toolchain) · @Or(D.Software.Language) @(D.Software.Framework.Length > 0 ? $"· {D.Software.Framework}" : "")</td></tr>
+                        <tr><th>Builds into</th><td>@Or(D.Software.Output)</td></tr>
+                        <tr><th>Runs on</th><td>@Or(D.Software.RunsOn)</td></tr>
+                        <tr><th>Built on</th><td>@Or(D.Software.BuildsOn)</td></tr>
+                    </tbody>
+                </table>
+                break;
+        }
+        <div style="display:flex;gap:10px;margin-top:22px">
+            @if (Step > 0)
+            {
+                <button class="btn" @onclick="() => Go(Step - 1)"><Icon Name="back" Size="15" /> Back</button>
+            }
+            @if (Step < Steps.Length - 1)
+            {
+                <button class="btn primary" @onclick="() => Go(Step + 1)">Next</button>
+            }
+            else
+            {
+                <button class="btn primary" @onclick="Create" disabled="@Saving"><Icon Name="check" /> Create software project</button>
+            }
+            <a class="btn ghost" href="/software">Cancel</a>
+        </div>
+    </div>
+</section>
+
+@code {
+    private static readonly string[] Steps = ["What it is", "How it's built", "What it builds into", "Code on GitHub"];
+    private readonly Design D = new() { Kind = ProjectKind.Software, StartDate = DateTime.Today, Revision = "1.0", BuildQty = 1 };
+    private List<Design> HardwareList = [];
+    private int Step;
+    private bool ShowErrors, Saving, Checking;
+    private GhResult<GhRepo>? Repo;
+
+    protected override async Task OnInitializedAsync()
+    {
+        D.Owner = await Who.NameAsync();
+        HardwareList = (await Store.ListAsync()).Where(d => d.Kind == ProjectKind.Hardware).OrderBy(d => d.Number).ToList();
+    }
+
+    private void Go(int n)
+    {
+        if (n > 0 && string.IsNullOrWhiteSpace(D.Name)) { ShowErrors = true; Step = 0; return; }
+        Step = Math.Clamp(n, 0, Steps.Length - 1);
+    }
+
+    private async Task CheckRepo()
+    {
+        if (SoftwareCatalog.ParseRepo(D.Software.RepoUrl) is not { } r) return;
+        Checking = true;
+        Repo = await GitHub.GetAsync(r.Owner, r.Repo, D.Software.Branch, fresh: true);
+        if (Repo.Value is { } v && string.IsNullOrWhiteSpace(D.Software.Branch)) D.Software.Branch = v.DefaultBranch;
+        Checking = false;
+    }
+
+    private async Task Create()
+    {
+        ShowErrors = true;
+        if (string.IsNullOrWhiteSpace(D.Name)) { Step = 0; return; }
+        if (D.Software.RepoUrl.Trim().Length > 0 && SoftwareCatalog.ParseRepo(D.Software.RepoUrl) is null) return;
+        Saving = true;
+        var id = await Store.AddAsync(D);
+        Toasts.Show($"Created {D.Number}.");
+        Nav.NavigateTo($"/designs/{id}?tab=software");
+    }
+
+    private static string Or(string s) => string.IsNullOrWhiteSpace(s) ? "—" : s;
+}
