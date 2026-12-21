@@ -76,6 +76,22 @@ app.MapGet("/files/{fileId:int}/v/{version:int}", async (int fileId, int version
     return stream is null ? Results.NotFound() : Results.File(stream, v.ContentType, v.FileName, enableRangeProcessing: true);
 });
 
+// The same file shown in the page's viewer instead of downloaded. Drawings that can carry script (SVG)
+// are sandboxed so they can't act as this site.
+app.MapGet("/files/{fileId:int}/v/{version:int}/view", async (int fileId, int version, IFileStore files, IBlobStore blobs, HttpContext http) =>
+{
+    var f = await files.GetAsync(fileId);
+    var v = f?.Versions.FirstOrDefault(x => x.Number == version);
+    if (v is null) return Results.NotFound();
+    var stream = blobs.OpenRead(v.BlobKey);
+    if (stream is null) return Results.NotFound();
+    var type = Designs.Web.Services.FileTypes.InlineType(v.FileName, v.ContentType);
+    http.Response.Headers.XContentTypeOptions = "nosniff";
+    if (Designs.Web.Services.FileTypes.NeedsSandbox(type))
+        http.Response.Headers.ContentSecurityPolicy = "sandbox; default-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:";
+    return Results.File(stream, type, enableRangeProcessing: true);
+});
+
 app.MapRazorComponents<Designs.Web.Components.App>().AddInteractiveServerRenderMode();
 
 app.Run();

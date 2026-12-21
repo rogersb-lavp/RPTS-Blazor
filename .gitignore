@@ -10,3 +10,4 @@ src/RPTS.Web/wwwroot/_framework/
 
 # Design Tracker local database and file vault
 App_Data/
+node_modules/

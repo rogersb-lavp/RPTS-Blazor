@@ -7,6 +7,8 @@
 @* The file vault for one design: upload, versions, check-out / check-in, download.
    Changes here are saved at once (they don't wait for the design's Save button). *@
 
+<div class="files-split @(Viewing is null ? "" : "viewing")">
+<div class="files-main">
 <section class="panel" style="margin-bottom:16px">
     <div class="panel-head"><h2>Add a file</h2><span class="aside">Up to @MaxMb MB. It becomes version 1.</span></div>
     <div class="panel-body">
@@ -83,17 +85,18 @@ else
                 }
                 <div class="table-wrap">
                     <table class="data">
-                        <thead><tr><th>File</th><th style="width:130px">Kind</th><th style="width:70px" class="right">Ver.</th><th style="width:90px" class="right">Size</th><th style="width:200px">Last checked in</th><th style="width:300px"></th></tr></thead>
+                        <thead><tr><th>File</th><th style="width:130px">Kind</th><th style="width:70px" class="right">Ver.</th><th style="width:90px" class="right col-wide">Size</th><th style="width:200px" class="col-wide">Last checked in</th><th style="width:300px" class="col-acts"></th></tr></thead>
                         <tbody>
                             @foreach (var f in files)
                             {
                                 var latest = f.Latest;
                                 var mine = f.CheckedOutBy == Me;
-                                <tr>
+                                <tr class="@(Viewing?.Id == f.Id ? "showing" : "")">
                                     <td class="name">
                                         @if (latest is not null)
                                         {
-                                            <a href="/files/@f.Id/v/@latest.Number" download>@f.Name</a>
+                                            <a href="/files/@f.Id/v/@latest.Number" title="Show it in the viewer" @onclick="() => Show(f, latest)" @onclick:preventDefault>@f.Name</a>
+                                            <a class="dl" href="/files/@f.Id/v/@latest.Number" download title="Download" aria-label="Download @f.Name"><Icon Name="download" Size="13" /></a>
                                         }
                                         else
                                         {
@@ -110,8 +113,8 @@ else
                                     </td>
                                     <td>@f.Kind.Label()</td>
                                     <td class="right num">@latest?.Number</td>
-                                    <td class="right num">@Size(latest?.Size ?? 0)</td>
-                                    <td style="font-size:13px">@latest?.Uploaded.ToString("MMM d, yyyy")<div class="muted">@latest?.UploadedBy</div></td>
+                                    <td class="right num col-wide">@Size(latest?.Size ?? 0)</td>
+                                    <td style="font-size:13px" class="col-wide">@latest?.Uploaded.ToString("MMM d, yyyy")<div class="muted">@latest?.UploadedBy</div></td>
                                     <td class="file-acts">
                                         @if (locked)
                                         {
@@ -157,7 +160,7 @@ else
                                                     @foreach (var v in f.Versions.OrderByDescending(v => v.Number))
                                                     {
                                                         <tr>
-                                                            <td class="num"><a href="/files/@f.Id/v/@v.Number" download>v@(v.Number)</a></td>
+                                                            <td class="num"><a href="/files/@f.Id/v/@v.Number" @onclick="() => Show(f, v)" @onclick:preventDefault title="Show this version">v@(v.Number)</a> <a class="dl" href="/files/@f.Id/v/@v.Number" download aria-label="Download v@(v.Number)"><Icon Name="download" Size="12" /></a></td>
                                                             <td class="mono">@v.FileName</td>
                                                             <td class="right num">@Size(v.Size)</td>
                                                             <td style="font-size:13px">@v.Uploaded.ToString("MMM d, yyyy h:mm tt")<div class="muted">@v.UploadedBy</div></td>
@@ -178,6 +181,13 @@ else
     }
 }
 
+</div>
+@if (Viewing is { } vf && ViewingVersion is { } vv)
+{
+    <FileViewer File="vf" Version="vv" OnClose="() => { Viewing = null; ViewingVersion = null; }" />
+}
+</div>
+
 <ConfirmDialog Open="AskDeleteFile is not null" OpenChanged="v => { if (!v) AskDeleteFile = null; }" Title="Delete this file?" ConfirmText="Delete file" Danger="true" OnConfirm="DeleteFile">
     <p>@AskDeleteFile?.Name and all its versions will be removed from the vault.</p>
 </ConfirmDialog>
@@ -196,6 +206,14 @@ else
     private string NewRev = "", NewNote = "", CheckInComment = "", Me = "";
     private bool Busy;
     private DesignFile? AskDeleteFile;
+    private DesignFile? Viewing;
+    private FileVersion? ViewingVersion;
+
+    private void Show(DesignFile f, FileVersion v)
+    {
+        Viewing = f;
+        ViewingVersion = v;
+    }
 
     protected override async Task OnParametersSetAsync()
     {
@@ -210,6 +228,12 @@ else
         var releases = await ReleaseStore.ListAsync(DesignId);
         Released = releases.Select(r => r.Revision.ToUpperInvariant()).ToHashSet(StringComparer.OrdinalIgnoreCase);
         Pinned = releases.SelectMany(r => r.Snapshot.Files.Select(f => f.FileId)).ToHashSet();
+        if (Viewing is not null)
+        {
+            var still = List.FirstOrDefault(f => f.Id == Viewing.Id);
+            Viewing = still;
+            ViewingVersion = still?.Versions.FirstOrDefault(v => v.Number == ViewingVersion?.Number) ?? still?.Latest;
+        }
     }
 
     private bool InAnyRelease(int fileId) => Pinned.Contains(fileId);

@@ -1,0 +1,200 @@
+@using Designs.Web.Services
+@inject IJSRuntime JS
+@inject IBlobStore Blobs
+@implements IAsyncDisposable
+
+@* The drawing viewer on the right of the Files tab. Shows the file where it is, without leaving the app:
+   pictures, SVG, PDF, Gerbers (one layer or a zip of the whole board), text and CSV. *@
+
+<aside class="viewer" @ref="Box">
+    <div class="viewer-bar">
+        <div class="viewer-title">
+            <strong title="@File.Name">@File.Name</strong>
+            <span class="muted">v@(Version.Number) · @File.Kind.Label() · Rev @File.Revision</span>
+        </div>
+        <div class="viewer-tools">
+            @if (Kind is ViewAs.Gerber)
+            {
+                <div class="seg">
+                    <button class="@(Mode == "top" ? "on" : "")" @onclick='() => Draw("top")'>Top</button>
+                    <button class="@(Mode == "bottom" ? "on" : "")" @onclick='() => Draw("bottom")'>Bottom</button>
+                    <button class="@(Mode == "layers" ? "on" : "")" @onclick='() => Draw("layers")'>Layers</button>
+                </div>
+            }
+            @if (Kind is ViewAs.Gerber or ViewAs.Image or ViewAs.Svg)
+            {
+                <button class="btn ghost sm" title="Zoom out" @onclick="() => Zoom(0.8)">−</button>
+                <button class="btn ghost sm" title="Zoom in" @onclick="() => Zoom(1.25)">+</button>
+                <button class="btn ghost sm" title="Fit (or double-click the drawing)" @onclick="Fit">Fit</button>
+            }
+            @if (Kind is not ViewAs.None and not ViewAs.KicadNative)
+            {
+                <a class="btn ghost sm" href="@ViewUrl" target="_blank" rel="noopener" title="Open in a new tab"><Icon Name="link" Size="14" /> New tab</a>
+            }
+            <a class="btn ghost sm" href="@DownloadUrl" download title="Download"><Icon Name="download" Size="14" /></a>
+            <button class="btn ghost icon" aria-label="Close the viewer" @onclick="() => OnClose.InvokeAsync()"><Icon Name="x" /></button>
+        </div>
+    </div>
+
+    <div class="viewer-body">
+        @switch (Kind)
+        {
+            case ViewAs.Image:
+                <div class="viewer-frame" @ref="Frame"><div class="dv-inner"><img src="@ViewUrl" alt="@File.Name" @onload="Ready" /></div></div>
+                break;
+            case ViewAs.Svg:
+                @* An <img> runs no script inside the SVG, so a drawing can't act as the app. *@
+                <div class="viewer-frame light" @ref="Frame"><div class="dv-inner"><img src="@ViewUrl" alt="@File.Name" @onload="Ready" /></div></div>
+                break;
+            case ViewAs.Pdf:
+                <iframe class="viewer-pdf" src="@(ViewUrl)#view=FitH" title="@File.Name"></iframe>
+                break;
+            case ViewAs.Gerber:
+                <div class="viewer-frame board" @ref="Frame"><div class="dv-msg">Drawing…</div></div>
+                @if (Layers.Count > 0)
+                {
+                    <details class="viewer-layers">
+                        <summary>@Layers.Count layer@(Layers.Count == 1 ? "" : "s") found</summary>
+                        <ul>@foreach (var l in Layers) { <li class="mono">@l</li> }</ul>
+                    </details>
+                }
+                break;
+            case ViewAs.Text:
+                @if (Text is null)
+                {
+                    <div class="dv-msg">Loading…</div>
+                }
+                else if (Table is not null)
+                {
+                    <div class="viewer-text">
+                        <table class="data compact">
+                            <thead><tr>@foreach (var h in Table[0]) { <th>@h</th> }</tr></thead>
+                            <tbody>@foreach (var r in Table.Skip(1)) { <tr>@foreach (var c in r) { <td>@c</td> }</tr> }</tbody>
+                        </table>
+                    </div>
+                }
+                else
+                {
+                    <pre class="viewer-text">@Text</pre>
+                }
+                @if (Cut)
+                {
+                    <p class="muted" style="margin:6px 10px">Showing the first @(TextLimit / 1024) KB. Download it for the rest.</p>
+                }
+                break;
+            case ViewAs.KicadNative:
+                <div class="viewer-none">
+                    <Icon Name="file" Size="40" />
+                    <h3>KiCad files can't be drawn here yet</h3>
+                    <p>In KiCad, use <strong>File → Plot</strong> (or <strong>Export → PDF/SVG</strong>) and add the PDF or SVG to this design. It will show here.</p>
+                    <a class="btn" href="@DownloadUrl" download><Icon Name="download" Size="14" /> Download @File.Name</a>
+                </div>
+                break;
+            default:
+                <div class="viewer-none">
+                    <Icon Name="file" Size="40" />
+                    <h3>No preview for this kind of file</h3>
+                    <p>Pictures, PDF, SVG, Gerber and drill files, zips of Gerbers, and text or CSV files show here.</p>
+                    <a class="btn" href="@DownloadUrl" download><Icon Name="download" Size="14" /> Download @File.Name</a>
+                </div>
+                break;
+        }
+    </div>
+</aside>
+
+@code {
+    [Parameter, EditorRequired] public DesignFile File { get; set; } = default!;
+    [Parameter, EditorRequired] public FileVersion Version { get; set; } = default!;
+    [Parameter] public EventCallback OnClose { get; set; }
+
+    private const int TextLimit = 512 * 1024;
+    private ElementReference Frame, Box;
+    private bool Reveal;
+    private ViewAs Kind;
+    private string Mode = "top", Shown = "";
+    private List<string> Layers = [];
+    private string? Text;
+    private List<string[]>? Table;
+    private bool Cut, NeedDraw;
+
+    private string ViewUrl => $"/files/{File.Id}/v/{Version.Number}/view";
+    private string DownloadUrl => $"/files/{File.Id}/v/{Version.Number}";
+
+    protected override async Task OnParametersSetAsync()
+    {
+        var key = $"{File.Id}/{Version.Number}";
+        if (key == Shown) return;
+        Shown = key;
+        Kind = FileTypes.For(Version.FileName, File.Kind);
+        Layers = [];
+        Text = null; Table = null; Cut = false;
+        Mode = "top";
+        Reveal = true;
+        if (Kind == ViewAs.Gerber) NeedDraw = true;
+        if (Kind == ViewAs.Text) await LoadText();
+    }
+
+    protected override async Task OnAfterRenderAsync(bool first)
+    {
+        if (Reveal)
+        {
+            Reveal = false;
+            try { await JS.InvokeVoidAsync("dtsViewer.reveal", Box); } catch (JSDisconnectedException) { }
+        }
+        if (NeedDraw)
+        {
+            NeedDraw = false;
+            await Draw(Mode);
+        }
+    }
+
+    private async Task Draw(string mode)
+    {
+        Mode = mode;
+        try
+        {
+            var found = await JS.InvokeAsync<string[]>("dtsViewer.gerber", Frame, ViewUrl, Version.FileName, mode);
+            Layers = [.. found];
+            StateHasChanged();
+        }
+        catch (JSDisconnectedException) { }
+    }
+
+    private async Task Ready()
+    {
+        try { await JS.InvokeVoidAsync("dtsViewer.zoomable", Frame); } catch (JSDisconnectedException) { }
+    }
+
+    private async Task Zoom(double f)
+    {
+        try { await JS.InvokeVoidAsync("dtsViewer.zoom", Frame, f); } catch (JSDisconnectedException) { }
+    }
+
+    private async Task Fit()
+    {
+        try { await JS.InvokeVoidAsync("dtsViewer.fit", Frame); } catch (JSDisconnectedException) { }
+    }
+
+    private async Task LoadText()
+    {
+        await using var s = Blobs.OpenRead(Version.BlobKey);
+        if (s is null) { Text = "(The file is missing from the vault.)"; return; }
+        var buf = new byte[TextLimit + 1];
+        int n = 0, r;
+        while (n < buf.Length && (r = await s.ReadAsync(buf.AsMemory(n))) > 0) n += r;
+        Cut = n > TextLimit;
+        Text = System.Text.Encoding.UTF8.GetString(buf, 0, Math.Min(n, TextLimit));
+        var e = FileTypes.Ext(Version.FileName);
+        if (e is ".csv" or ".tsv" && !Cut)
+        {
+            var rows = Designs.Core.KicadBom.ParseDelimited(Text);
+            if (rows.Count > 1 && rows.Count < 5000)
+            {
+                var w = rows.Max(r => r.Count);
+                Table = rows.Select(r => r.Concat(Enumerable.Repeat("", w - r.Count)).ToArray()).ToList();
+            }
+        }
+    }
+
+    public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+}

@@ -1,0 +1,10 @@
+{
+  "name": "dts-viewer",
+  "private": true,
+  "description": "Builds src/Designs.Web/wwwroot/js/dts-viewer.js (Gerber drawing + pan/zoom for the Files tab viewer).",
+  "scripts": {
+    "build": "esbuild dts-viewer.js --bundle --minify --format=iife --target=es2020 --external:node:fs/promises --external:node:path --legal-comments=eof --outfile=../../src/Designs.Web/wwwroot/js/dts-viewer.js"
+  },
+  "dependencies": { "@tracespace/core": "5.0.0-alpha.0", "fflate": "^0.8.2" },
+  "devDependencies": { "esbuild": "^0.24.0" }
+}
