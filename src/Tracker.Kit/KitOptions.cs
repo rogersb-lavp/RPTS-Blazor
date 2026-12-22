@@ -31,6 +31,9 @@ public sealed class KitOptions
     /// <summary>Claim that holds the person's display name in the sidebar footer; falls back to the sign-in name.</summary>
     public string DisplayNameClaim { get; set; } = "kit:display-name";
 
+    /// <summary>Put Day and Night buttons beside the name in the sidebar, in place of the switch in the top bar.</summary>
+    public bool ThemeInSidebar { get; set; }
+
     /// <summary>Text of the yellow banner across the top; null hides it (use it for demo data).</summary>
     public string? DemoBanner { get; set; }
 }

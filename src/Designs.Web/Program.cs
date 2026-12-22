@@ -49,6 +49,7 @@ builder.Services.AddTrackerKit(o =>
         new("/parts", "grid", "Parts library", Group: "Library"),
         new("/suppliers", "truck", "Suppliers"),
     ];
+    o.ThemeInSidebar = true;
     o.SearchLabel = "Find a design or part";
     o.SearchPlaceholder = "Find a design, a part number or an MPN";
     o.ContactEmail = builder.Configuration["Designs:ContactEmail"];

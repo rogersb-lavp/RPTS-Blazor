@@ -36,6 +36,14 @@
 }
 [data-theme="dark"] {
     --concrete: #11171d;
+    /* the light sheet colors above would otherwise win over the kit's dark ones */
+    --paper: #1a232c;
+    --paper-2: #202b36;
+    --line: #33414e;
+    --line-strong: #5a6875;
+    --panel: #1a232c;
+    --muted: #b4bcc0;
+    --accent: #3f7fd6;
     --ink: #f4f6f5;
     --ink-2: #d5dbdd;
     --ink-3: #b4bcc0;
@@ -358,3 +366,58 @@ table.data th { font-size: 12.5px; font-weight: 700; letter-spacing: 0.04em; tex
 .rail .nav a.active::before { left: -8px; top: 3px; bottom: 3px; }
 /* fingers need a bigger target than a mouse */
 @media (pointer: coarse) { .rail .nav a, .rail .nav a:not(.active) { height: 42px; } }
+
+/* the signal trace that runs across a button when it's clicked (js/dts-wave.js) */
+.rail .nav a .wave { position: absolute; inset: 0; overflow: hidden; pointer-events: none; z-index: 0; border-radius: inherit; }
+.rail .nav a .wave svg,
+.rail .nav a:not(.active) .wave svg { position: absolute; left: 0; top: 0; width: auto; height: auto; max-width: none; opacity: 1; stroke: none; }
+.rail .nav a .wave path { fill: none; stroke: #0a62b8; stroke-width: 1.4; stroke-linejoin: round; opacity: 0.7; }
+.rail .nav a.active .wave path { stroke: var(--amber); opacity: 0.75; }
+.rail .nav a .lbl, .rail .nav a > svg { position: relative; z-index: 1; }
+
+/* Day and Night, beside the DTS name */
+.rail-theme { position: absolute; right: 8px; top: 24px; display: flex; gap: 3px; }
+.rail-theme button {
+    all: unset; box-sizing: border-box; cursor: pointer; width: 34px; height: 31px;
+    display: grid; place-items: center; border-radius: 2px; color: #fff; border: 1px solid rgb(255 255 255 / 0.45);
+}
+.rail-theme button svg { width: 18px; height: 18px; stroke-width: 1.8; }
+.rail-theme button:hover { background: rgb(255 255 255 / 0.18); }
+.rail-theme button[aria-pressed="true"] { background: var(--rpts-blue-deep); color: var(--amber); border-color: var(--amber); }
+.rail-theme button:focus-visible { box-shadow: var(--focus); }
+
+/* Night: the silver plates turn to dark steel with near-white lettering, so the panel doesn't glare */
+[data-theme="dark"] .rail .nav a:not(.active) {
+    background: linear-gradient(180deg, #34424f, #26323d);
+    border-color: #566675; border-bottom-color: #18212a;
+}
+[data-theme="dark"] .rail .nav a:not(.active) .lbl { color: #f4f6f5; }
+[data-theme="dark"] .rail .nav a:not(.active) > svg { stroke: #f4f6f5; }
+[data-theme="dark"] .rail .nav a:not(.active):hover { background: #43535f; }
+[data-theme="dark"] .rail .nav a:not(.active) .wave path { stroke: #5cc8f0; }
+
+/* Night: places where the light theme writes a pale or black color straight in */
+[data-theme="dark"] body { background: var(--concrete); }
+[data-theme="dark"] .main:has(.flow-page) .topbar { background: color-mix(in srgb, var(--concrete) 90%, transparent); }
+[data-theme="dark"] .main table.data th,
+[data-theme="dark"] .main .tag.light,
+[data-theme="dark"] .main .rq-status.v-no, [data-theme="dark"] .main .rq-count { color: var(--ink); }
+[data-theme="dark"] :is(.wz-preview, .rq-qa, .rq-scrap.picked, .rq-matrix td.cell.on) { background: var(--paper-2); }
+[data-theme="dark"] .rq-scrap { border-color: #3c4a36; border-left-color: var(--note-green); }
+[data-theme="dark"] :is(.cr-card, .kicad-panel) { background: var(--paper); border-color: var(--line); }
+[data-theme="dark"] .kicad-panel { border-left-color: var(--rpts-blue-top); }
+[data-theme="dark"] :is(.cr-fields label, .cr-history summary) { color: var(--ink-2); }
+[data-theme="dark"] .kicad-problems { color: var(--amber-ink); }
+[data-theme="dark"] :is(.rq-status.v-ok, .chk.pass, .rq-used.chk-link.pass, .ai-flow li.done) { background: #173a2f; color: #a5e6c4; }
+[data-theme="dark"] :is(.chk.fail, .rq-used.chk-link.fail, .trace .gap) { background: #4a2220; color: #ffc4be; }
+[data-theme="dark"] .chk.none { background: #283035; color: var(--ink-2); }
+[data-theme="dark"] .cov-bar { background: #283035; }
+[data-theme="dark"] :is(.stat-tile.bad b, .obj-list .mark.no) { color: #ff8a7d; }
+[data-theme="dark"] :is(.stat-tile.good b, .obj-list .mark.yes) { color: #6fd39b; }
+[data-theme="dark"] .obj-list .mark.open { color: var(--amber-ink); }
+[data-theme="dark"] .main :is(.rq-id, .rq-link, .rq-val, td.code a) { color: #7ab8ee; }
+[data-theme="dark"] .main .rq-node.on { background: var(--rpts-blue); color: #fff; }
+[data-theme="dark"] .main :is(.tag.good, .rel.has, .meter.good, .notice.good, .d-added .d-tag) { color: #6fdcb0; }
+[data-theme="dark"] .main :is(.rq-status.v-bad, .bad-text) { color: #ff9c92; }
+[data-theme="dark"] .main .shield { background: #0e6b4f; }
+[data-theme="dark"] .wiz-steps li.on button span { background: var(--rpts-blue); }

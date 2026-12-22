@@ -23,6 +23,13 @@
                 }
             </div>
         </a>
+        @if (O.ThemeInSidebar)
+        {
+            <div class="rail-theme" role="group" aria-label="Theme">
+                <button type="button" title="Day (light theme)" aria-label="Day, light theme" aria-pressed="@(Dark ? "false" : "true")" @onclick="() => SetTheme(false)"><Icon Name="sun" /></button>
+                <button type="button" title="Night (dark theme)" aria-label="Night, dark theme" aria-pressed="@(Dark ? "true" : "false")" @onclick="() => SetTheme(true)"><Icon Name="moon" /></button>
+            </div>
+        }
         <svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
             <defs>
                 <linearGradient id="rpts-metal" gradientUnits="userSpaceOnUse" x1="0" y1="3" x2="0" y2="21">
@@ -77,9 +84,12 @@
                 <Icon Name="search" /> @O.SearchLabel <kbd>Ctrl K</kbd>
             </button>
             <div class="spacer"></div>
-            <button class="btn ghost icon" aria-label="@(Dark ? "Use light theme" : "Use dark theme")" title="@(Dark ? "Light theme" : "Dark theme")" @onclick="ToggleTheme">
-                <Icon Name="@(Dark ? "sun" : "moon")" />
-            </button>
+            @if (!O.ThemeInSidebar)
+            {
+                <button class="btn ghost icon" aria-label="@(Dark ? "Use light theme" : "Use dark theme")" title="@(Dark ? "Light theme" : "Dark theme")" @onclick="ToggleTheme">
+                    <Icon Name="@(Dark ? "sun" : "moon")" />
+                </button>
+            }
         </header>
         <main class="page">
             @Body
@@ -122,9 +132,11 @@
         return InvokeAsync(StateHasChanged);
     }
 
-    private async Task ToggleTheme()
+    private Task ToggleTheme() => SetTheme(!Dark);
+
+    private async Task SetTheme(bool dark)
     {
-        Dark = !Dark;
+        Dark = dark;
         await JS.InvokeVoidAsync("kit.setTheme", Dark ? "dark" : "light");
     }
 
