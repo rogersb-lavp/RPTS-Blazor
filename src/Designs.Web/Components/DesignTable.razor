@@ -1,0 +1,118 @@
+@* The list behind both Designs (every kind) and Circuits (hardware only). *@
+@inject IDesignStore Store
+@inject IPartStore PartStore
+@inject NavigationManager Nav
+@inject IJSRuntime JS
+
+<div class="toolbar">
+    <div class="grow input-wrap">
+        <span class="prefix"><Icon Name="search" Size="15" /></span>
+        <input class="input" placeholder="Search by number, name or owner" @bind="Q" @bind:event="oninput" @bind:after="Filter" aria-label="Search designs" />
+    </div>
+    <div class="seg" role="group" aria-label="Show">
+        @foreach (var s in new[] { "Active", "Production", "On hold", "All" })
+        {
+            <button class="@(Show == s ? "on" : "")" @onclick="() => { Show = s; Filter(); }">@s</button>
+        }
+    </div>
+</div>
+
+@if (All is null)
+{
+    <p class="muted">Loading…</p>
+}
+else if (Shown.Count == 0)
+{
+    <div class="empty"><h3>No designs match</h3><p>Try a different search, or choose All.</p></div>
+}
+else
+{
+    <div class="table-wrap">
+        <table class="data">
+            <thead>
+                <tr>
+                    <th>Design</th><th>Name</th>@if (Kind is null) { <th>Type</th> }<th>Stage</th><th>Health</th>
+                    <th class="hide-sm" style="min-width:150px">Work done vs time used</th>
+                    <th class="right hide-sm">BOM per unit</th><th class="hide-sm">Target</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var i in Shown)
+                {
+                    <tr class="link" @onclick="() => Nav.NavigateTo(Link(i.D))">
+                        <td class="code">@i.D.Number<div class="muted" style="font-weight:500;font-size:12.5px">@(i.D.Kind == ProjectKind.Software ? "Version" : "Rev") @i.D.Revision in work</div></td>
+                        <td class="name">
+                            <a href="@Link(i.D)" @onclick:stopPropagation="true">@i.D.Name</a>
+                            <div class="muted" style="font-weight:500;font-size:13px">@i.D.Owner</div>
+                        </td>
+                        @if (Kind is null) { <td>@TypeName(i.D.Kind)</td> }
+                        <td><span class="tag light">@i.D.Stage.Label(i.D.Kind)</span></td>
+                        <td><StatusMark Css="@i.M.Health.Css()" Label="@i.M.Health.Label()" /></td>
+                        <td class="hide-sm">
+                            @if (i.D.Tasks.Count > 0 || i.M.TimePct > 0)
+                            {
+                                <Road Work="i.M.WorkPct" Time="i.M.TimePct" Tone="@Tone(i.M.Health)" />
+                                <div class="muted num" style="font-size:12px;margin-top:4px">Work @i.M.WorkPct.ToString("0")%, time @Math.Min(i.M.TimePct, 999).ToString("0")%</div>
+                            }
+                            else
+                            {
+                                <span class="muted">No schedule</span>
+                            }
+                        </td>
+                        <td class="right num hide-sm">@if (i.M.BomLines > 0) { @i.M.UnitCost.ToString("C2", Us)<div class="muted" style="font-size:12px">@i.M.BomLines lines</div> } else { <span class="muted">—</span> }</td>
+                        <td class="hide-sm">@(i.D.TargetDate?.ToString("MMM d, yyyy") ?? "—")</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+}
+
+@code {
+    /// <summary>Only this kind; leave empty for every design.</summary>
+    [Parameter] public ProjectKind? Kind { get; set; }
+    [Parameter] public string FileName { get; set; } = "Designs";
+    private sealed record Item(Design D, DesignMetrics M);
+    private static readonly System.Globalization.CultureInfo Us = System.Globalization.CultureInfo.GetCultureInfo("en-US");
+    private List<Item>? All;
+    private List<Item> Shown = [];
+    private string Q = "";
+    private string Show = "Active";
+
+    protected override async Task OnInitializedAsync()
+    {
+        var parts = (await PartStore.ListAsync()).ToDictionary(p => p.Id);
+        All = (await Store.ListAsync()).Where(d => Kind is null || d.Kind == Kind).Select(d => new Item(d, DesignMetrics.For(d, parts))).OrderBy(i => i.D.Number).ToList();
+        Filter();
+    }
+
+    private void Filter()
+    {
+        IEnumerable<Item> r = All ?? [];
+        r = Show switch
+        {
+            "Active" => r.Where(i => i.D.Stage is not (Stage.Production or Stage.OnHold)),
+            "Production" => r.Where(i => i.D.Stage == Stage.Production),
+            "On hold" => r.Where(i => i.D.Stage == Stage.OnHold),
+            _ => r,
+        };
+        var q = Q.Trim();
+        if (q.Length > 0)
+            r = r.Where(i => i.D.Number.Contains(q, StringComparison.OrdinalIgnoreCase) || i.D.Name.Contains(q, StringComparison.OrdinalIgnoreCase) || i.D.Owner.Contains(q, StringComparison.OrdinalIgnoreCase));
+        Shown = r.ToList();
+    }
+
+    private static string Link(Design d) => $"/designs/{d.Id}";
+    private static string Tone(DesignHealth h) => h switch { DesignHealth.AtRisk => "risk", DesignHealth.Late => "late", DesignHealth.Done => "done", _ => "" };
+
+    private static string TypeName(ProjectKind k) => k switch { ProjectKind.Software => "Software", ProjectKind.Part3D => "Mechanical", _ => "Circuit" };
+
+    public async Task Export()
+    {
+        var sb = new System.Text.StringBuilder("Number,Type,Revision,Name,Stage,Health,Owner,Target,BOM per unit,Budget,Spent\n");
+        foreach (var i in Shown)
+            sb.AppendLine(string.Join(",", Csv.Cell(i.D.Number), TypeName(i.D.Kind), Csv.Cell(i.D.Revision), Csv.Cell(i.D.Name), Csv.Cell(i.D.Stage.Label(i.D.Kind)), Csv.Cell(i.M.Health.Label()),
+                Csv.Cell(i.D.Owner), Csv.Cell(i.D.TargetDate?.ToString("yyyy-MM-dd")), i.M.UnitCost.ToString("0.00", Us), i.D.Budget.ToString("0.00", Us), i.D.Spent.ToString("0.00", Us)));
+        await JS.InvokeVoidAsync("kit.download", $"{FileName} {DateTime.Today:yyyy-MM-dd}.csv", "text/csv", sb.ToString());
+    }
+}

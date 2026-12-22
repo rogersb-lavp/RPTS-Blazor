@@ -1,0 +1,21 @@
+@page "/circuits"
+
+<PageTitle>Circuits · Design Tracker</PageTitle>
+
+<div class="page-head">
+    <div class="titles">
+        <h1>Circuits</h1>
+        <p>Boards, modules, cables and devices, with the firmware that goes on them.</p>
+    </div>
+    <div class="actions">
+        <button class="btn" @onclick="() => Table!.Export()"><Icon Name="download" /> Export CSV</button>
+        <a class="btn" href="/designs/import"><Icon Name="upload" /> Import design</a>
+        <a class="btn primary" href="/designs/new"><Icon Name="plus" /> New circuit</a>
+    </div>
+</div>
+
+<DesignTable @ref="Table" Kind="ProjectKind.Hardware" FileName="Circuits" />
+
+@code {
+    private DesignTable? Table;
+}

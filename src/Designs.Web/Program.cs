@@ -35,9 +35,11 @@ builder.Services.AddTrackerKit(o =>
     o.Nav =
     [
         new("/", "dashboard", "Dashboard", ExactMatch: true),
-        new("/designs", "chip", "Designs"),
+        new("/designs", "folder", "Designs"),
+        new("/circuits", "chip", "Circuits"),
         new("/software", "code", "Software"),
-        new("/parts3d", "cube", "3D parts"),
+        new("/systems", "system", "Systems"),
+        new("/mechanical", "cube", "Mechanical"),
         new("/requirements", "target", "Requirements", Group: "Design flow"),
         new("/design-cad", "file", "Design & CAD"),
         new("/bom-config", "list", "BOM & Config"),

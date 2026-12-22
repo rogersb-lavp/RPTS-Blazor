@@ -1,12 +1,13 @@
+@page "/mechanical"
 @page "/parts3d"
 @inject IDesignStore Store
 @inject NavigationManager Nav
 
-<PageTitle>3D parts · Design Tracker</PageTitle>
+<PageTitle>Mechanical · Design Tracker</PageTitle>
 
 <div class="page-head">
     <div class="titles">
-        <h1>3D parts</h1>
+        <h1>Mechanical</h1>
         <p>Parts you model and 3D-print. Each keeps its CAD files, print files (STL, 3MF), G-code and print settings.</p>
     </div>
     <div class="actions">
@@ -20,7 +21,7 @@
 }
 else if (All.Count == 0)
 {
-    <div class="empty"><h3>No 3D parts yet</h3><p>Start one with <a href="/parts3d/new">New 3D part</a>. Model it in FreeCAD (free), export an STL or 3MF, and add both on its Files tab to see it in 3D.</p></div>
+    <div class="empty"><h3>No mechanical parts yet</h3><p>Start one with <a href="/parts3d/new">New 3D part</a>. Model it in FreeCAD (free), export an STL or 3MF, and add both on its Files tab to see it in 3D.</p></div>
 }
 else
 {

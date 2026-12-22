@@ -1,0 +1,68 @@
+@page "/systems"
+@inject IDesignStore Store
+
+<PageTitle>Systems · Design Tracker</PageTitle>
+
+<div class="page-head">
+    <div class="titles">
+        <h1>Systems</h1>
+        <p>Each circuit with the software that runs on it and the mechanical parts made for it.</p>
+    </div>
+</div>
+
+@if (Systems is null)
+{
+    <p class="muted">Loading…</p>
+}
+else
+{
+    @if (Systems.Count == 0)
+    {
+        <div class="empty"><h3>No systems yet</h3><p>A system appears here when a software project or mechanical part is linked to a circuit.</p></div>
+    }
+    else
+    {
+        <div class="table-wrap">
+            <table class="data">
+                <thead><tr><th>Circuit</th><th>Software</th><th>Mechanical</th></tr></thead>
+                <tbody>
+                    @foreach (var s in Systems)
+                    {
+                        <tr>
+                            <td>@Item(s.Circuit)</td>
+                            <td>@Items(s.Software)</td>
+                            <td>@Items(s.Mechanical)</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+
+    @if (Loose.Count > 0)
+    {
+        <h2 style="margin:28px 0 6px">Not in a system</h2>
+        <p style="margin:0 0 10px">To add one, open the software project and set <b>Runs with hardware</b>, or open the mechanical part and set <b>Goes with</b>.</p>
+        <div class="table-wrap">
+            <table class="data">
+                <thead><tr><th>Design</th><th>Type</th><th>Stage</th></tr></thead>
+                <tbody>
+                    @foreach (var d in Loose)
+                    {
+                        <tr><td>@Item(d)</td><td>@(d.Kind switch { ProjectKind.Software => "Software", ProjectKind.Part3D => "Mechanical", _ => "Circuit" })</td><td>@d.Stage.Label(d.Kind)</td></tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+}
+
+@code {
+    private List<SystemGroup>? Systems;
+    private List<Design> Loose = [];
+
+    protected override async Task OnInitializedAsync() => (Systems, Loose) = SystemView.Build(await Store.ListAsync());
+
+    private static RenderFragment Item(Design d) => @<div><span class="code">@d.Number</span> <a href="/designs/@d.Id">@d.Name</a></div>;
+    private static RenderFragment Items(List<Design> l) => @<text>@if (l.Count == 0) { <span class="muted">—</span> } @foreach (var d in l) { @Item(d) }</text>;
+}
