@@ -1,19 +1,19 @@
 /* =====================================================================
    DTS "paper" look for the main area: an off-white page with square-cornered
-   white sheets held just above it, and Atkinson Hyperlegible Next, a typeface
-   drawn by the Braille Institute for readers with low or tired vision.
+   white sheets held just above it, set in Titillium Web.
    The left panel buttons are restyled at the end of this file. RPTS is unchanged.
    ===================================================================== */
 
-/* IBM Plex Sans Condensed, OFL (see fonts/Plex-OFL.txt): thin, tall and narrow, with IBM's full
-   hinting so letters snap to the pixel grid on Windows instead of smearing. Only regular and one
-   semibold for section names are loaded, so nothing can render heavy. */
-@font-face { font-family: "DTS Read"; font-style: normal; font-weight: 1 549;    font-display: swap; src: url("fonts/plex-cond-400.woff2") format("woff2"); }
-@font-face { font-family: "DTS Read"; font-style: normal; font-weight: 550 1000; font-display: swap; src: url("fonts/plex-cond-600.woff2") format("woff2"); }
-@font-face { font-family: "DTS Read"; font-style: italic; font-weight: 1 1000;   font-display: swap; src: url("fonts/plex-cond-400-italic.woff2") format("woff2"); }
+/* Titillium Web, OFL (see fonts/Titillium-OFL.txt): thin with squared-off curves. Only regular and one
+   semibold for section names are loaded, so nothing can render heavy. IBM Plex Sans Condensed
+   (OFL, fonts/Plex-OFL.txt) stands behind it for symbols Titillium lacks, such as ohms and arrows. */
+@font-face { font-family: "DTS Read"; font-style: normal; font-weight: 1 549;    font-display: swap; src: url("fonts/titillium-400.woff2") format("woff2"); }
+@font-face { font-family: "DTS Read"; font-style: normal; font-weight: 550 1000; font-display: swap; src: url("fonts/titillium-600.woff2") format("woff2"); }
+@font-face { font-family: "DTS Read"; font-style: italic; font-weight: 1 1000;   font-display: swap; src: url("fonts/titillium-400-italic.woff2") format("woff2"); }
+@font-face { font-family: "DTS Symbols"; font-style: normal; font-weight: 1 1000; font-display: swap; src: url("fonts/plex-cond-400.woff2") format("woff2"); }
 
 :root {
-    --read: "DTS Read", "Segoe UI", system-ui, sans-serif;
+    --read: "DTS Read", "DTS Symbols", "Segoe UI", system-ui, sans-serif;
     --concrete: #f3f1ec;          /* the off-white page */
     --paper: #ffffff;
     --paper-2: #f7f6f2;
@@ -332,7 +332,7 @@ table.data th { font-size: 12.5px; font-weight: 700; letter-spacing: 0.04em; tex
    Tall, thin, pure black lettering on a compact silver plate. Nothing here
    blurs, shadows or glazes the letters: that is what made them look fuzzy.
    ===================================================================== */
-@font-face { font-family: "DTS Rail"; font-style: normal; font-weight: 1 1000; font-display: swap; src: url("fonts/plex-cond-300.woff2") format("woff2"); }
+@font-face { font-family: "DTS Rail"; font-style: normal; font-weight: 1 1000; font-display: swap; src: url("fonts/titillium-300.woff2") format("woff2"); }
 :root { --rail: 200px; }
 
 .rail .nav { gap: 3px; padding: 4px 8px; scrollbar-width: thin; scrollbar-color: rgb(214 224 234 / 0.6) transparent; }
@@ -347,7 +347,7 @@ table.data th { font-size: 12.5px; font-weight: 700; letter-spacing: 0.04em; tex
 .rail .nav a:not(.active) .lbl,
 .rail .nav a.active .lbl {
     font-family: "DTS Rail", var(--read); font-size: 20px; font-weight: 300; line-height: 1;
-    letter-spacing: 0.05em; text-shadow: none; white-space: nowrap;
+    letter-spacing: 0.03em; text-shadow: none; white-space: nowrap;
 }
 .rail .nav a:not(.active) .lbl { color: #000; }
 .rail .nav a:not(.active) {
@@ -422,3 +422,7 @@ table.data th { font-size: 12.5px; font-weight: 700; letter-spacing: 0.04em; tex
 [data-theme="dark"] .main :is(.rq-status.v-bad, .bad-text) { color: #ff9c92; }
 [data-theme="dark"] .main .shield { background: #0e6b4f; }
 [data-theme="dark"] .wiz-steps li.on button span { background: var(--rpts-blue); }
+
+/* keep long status words inside the narrow stage cards on the dashboard */
+.main .pipe-card .health { font-size: 13.5px; letter-spacing: 0; gap: 5px; }
+.main .pipe-card { padding-left: 9px; padding-right: 6px; }
