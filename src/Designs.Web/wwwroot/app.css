@@ -118,8 +118,6 @@ tr.d-removed .d-tag { color: var(--red); }
 tr.d-changed .d-tag { color: var(--amber-ink); }
 tr.d-same .d-tag { color: var(--ink-3); }
 
-/* Sidebar 8% narrower than the kit's 248px */
-:root { --rail: 228px; }
 
 /* The ECO: one tile per status */
 .eco-lanes { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; }

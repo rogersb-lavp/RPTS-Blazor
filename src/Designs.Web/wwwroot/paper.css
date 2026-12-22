@@ -2,7 +2,7 @@
    DTS "paper" look for the main area: an off-white page with square-cornered
    white sheets held just above it, and Atkinson Hyperlegible Next, a typeface
    drawn by the Braille Institute for readers with low or tired vision.
-   The left panel keeps the kit's own look and font. RPTS is unchanged.
+   The left panel buttons are restyled at the end of this file. RPTS is unchanged.
    ===================================================================== */
 
 /* IBM Plex Sans Condensed, OFL (see fonts/Plex-OFL.txt): thin, tall and narrow, with IBM's full
@@ -317,3 +317,43 @@ table.data th { font-size: 12.5px; font-weight: 700; letter-spacing: 0.04em; tex
 .main [style*="font-size:14px"], .main [style*="font-size: 14px"] { font-size: 15.5px !important; }
 .main .rq-where { font-size: 15px; color: var(--ink-2); margin-top: 3px; }
 .main .rq-table td.rq-text { min-width: 220px; }
+
+/* =====================================================================
+   Left panel buttons, DTS only (RPTS keeps the kit's glass buttons).
+   Tall, thin, pure black lettering on a compact silver plate. Nothing here
+   blurs, shadows or glazes the letters: that is what made them look fuzzy.
+   ===================================================================== */
+:root { --rail: 200px; }
+
+.rail .nav { gap: 3px; padding: 4px 8px; scrollbar-width: thin; scrollbar-color: rgb(214 224 234 / 0.6) transparent; }
+.rail .nav-group { font-family: var(--read); font-size: 14px; color: #fff; padding: 8px 6px 2px; line-height: 1.2; }
+.rail .nav a,
+.rail .nav a:not(.active) {
+    flex: none;
+    height: 31px; box-sizing: border-box; padding: 0 9px; gap: 9px;
+    border-radius: 2px;
+}
+.rail .nav a .lbl,
+.rail .nav a:not(.active) .lbl,
+.rail .nav a.active .lbl {
+    font-family: var(--read); font-size: 18px; font-weight: 400; line-height: 1;
+    letter-spacing: 0.01em; text-shadow: none; white-space: nowrap;
+}
+.rail .nav a:not(.active) .lbl { color: #000; }
+.rail .nav a:not(.active) {
+    /* 20 points more silver than the kit's glass (0.62/0.72 -> 0.82/0.92) */
+    background: linear-gradient(180deg, rgb(226 232 238 / 0.82), rgb(190 201 212 / 0.92));
+    -webkit-backdrop-filter: none; backdrop-filter: none;
+    border: 1px solid #eef2f6; border-bottom-color: #8c9aa8;
+    box-shadow: 0 1px 2px rgb(5 20 40 / 0.35);
+    transition: none;
+}
+.rail .nav a:not(.active)::after { content: none; }
+.rail .nav a:not(.active):hover { background: #f4f7f9; filter: none; transform: none; box-shadow: 0 1px 2px rgb(5 20 40 / 0.35); }
+.rail .nav a:not(.active):active { background: #c3cdd7; }
+.rail .nav a svg,
+.rail .nav a:not(.active) svg { width: 17px; height: 17px; stroke-width: 1.8; filter: none; }
+.rail .nav a:not(.active) svg { stroke: #000; }
+.rail .nav a.active::before { left: -8px; top: 3px; bottom: 3px; }
+/* fingers need a bigger target than a mouse */
+@media (pointer: coarse) { .rail .nav a, .rail .nav a:not(.active) { height: 42px; } }
