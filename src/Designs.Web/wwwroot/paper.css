@@ -346,8 +346,8 @@ table.data th { font-size: 12.5px; font-weight: 700; letter-spacing: 0.04em; tex
 .rail .nav a .lbl,
 .rail .nav a:not(.active) .lbl,
 .rail .nav a.active .lbl {
-    font-family: "DTS Rail", var(--read); font-size: 20px; font-weight: 300; line-height: 1;
-    letter-spacing: 0.03em; text-shadow: none; white-space: nowrap;
+    font-family: "DTS Rail", var(--read); font-size: 17px; font-weight: 300; line-height: 1;
+    letter-spacing: 0.1em; text-shadow: none; white-space: nowrap;
 }
 .rail .nav a:not(.active) .lbl { color: #000; }
 .rail .nav a:not(.active) {
