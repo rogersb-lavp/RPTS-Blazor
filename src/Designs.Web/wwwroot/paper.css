@@ -30,9 +30,9 @@
     --lift-sm: 0 1px 1px rgb(30 40 55 / 0.08), 0 2px 5px -1px rgb(30 45 70 / 0.14);
     --lift: 0 1px 1px rgb(30 40 55 / 0.06), 0 4px 10px -3px rgb(30 45 70 / 0.11), 0 16px 30px -14px rgb(30 45 70 / 0.24);
     --lift-hi: 0 1px 1px rgb(30 40 55 / 0.06), 0 8px 16px -4px rgb(30 45 70 / 0.15), 0 24px 40px -16px rgb(30 45 70 / 0.3);
-    /* faint green engineering paper for the design-flow pages: 2 mm squares, heavier every 10 mm */
-    --eng-minor: rgb(60 140 90 / 0.07);
-    --eng-major: rgb(60 140 90 / 0.13);
+    /* green engineering paper: 2 mm squares, heavier every 10 mm */
+    --eng-minor: rgb(40 140 80 / 0.11);
+    --eng-major: rgb(40 140 80 / 0.22);
 }
 [data-theme="dark"] {
     --concrete: #11171d;
@@ -75,15 +75,16 @@ body { background: var(--concrete); }
 .main .muted, .main small { color: var(--ink-3); }
 .main .crumbs, .main .crumbs a { color: var(--ink-2); }
 
-/* faint engineering paper behind the six design-flow pages (each page marks itself).
+/* green engineering paper: behind every page by day, and behind the six design-flow pages at night (each marks itself).
    It is its own layer pinned to the window, so the grid stays still and the page slides over it. */
+:root:not([data-theme="dark"]) .main::before,
 .main:has(.flow-page)::before {
     content: "";
     position: fixed;
     inset: 0;
     z-index: -1;
     pointer-events: none;
-    background-color: #f6f8f3;
+    background-color: #f3f8f0;
     background-image:
         linear-gradient(var(--eng-major) 1px, transparent 1px),
         linear-gradient(90deg, var(--eng-major) 1px, transparent 1px),
@@ -93,7 +94,7 @@ body { background: var(--concrete); }
     background-position: -1px -1px;
 }
 [data-theme="dark"] .main:has(.flow-page)::before { background-color: var(--concrete); }
-.main:has(.flow-page) .topbar { background: color-mix(in srgb, #f6f8f3 90%, transparent); }
+:root:not([data-theme="dark"]) .main .topbar { background: color-mix(in srgb, #f3f8f0 90%, transparent); }
 [data-theme="dark"] .main:has(.flow-page) .topbar { background: color-mix(in srgb, var(--concrete) 90%, transparent); }
 
 .topbar { background: color-mix(in srgb, var(--concrete) 92%, transparent); }
