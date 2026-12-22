@@ -260,6 +260,11 @@ else
                 ContentType = string.IsNullOrWhiteSpace(file.ContentType) ? Designs.Infrastructure.ContentTypes.For(file.Name) : file.ContentType,
             };
         }
+        catch (Designs.Infrastructure.FilesLockedException ex)
+        {
+            Toasts.Show(ex.Message, error: true);
+            return null;
+        }
         catch (IOException)
         {
             Toasts.Show($"{file.Name} is larger than {MaxMb} MB.", error: true);

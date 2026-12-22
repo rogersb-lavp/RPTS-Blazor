@@ -13,8 +13,9 @@ builder.Services.AddHttpContextAccessor();
 
 // Sign-in: the kit's cookie session, with one owner account from settings (see /set-password).
 builder.Services.AddKitSignIn("designs.auth");
-builder.Services.AddSingleton<OwnerAccounts>();
-builder.Services.AddSingleton<IKitAccounts>(sp => sp.GetRequiredService<OwnerAccounts>());
+var owner = new OwnerAccounts(builder.Configuration, builder.Environment);
+builder.Services.AddSingleton(owner);
+builder.Services.AddSingleton<IKitAccounts>(owner);
 
 // Azure App Service passes requests on through its own front end, which adds the visitor's address and https.
 // Trust that only when really running there; elsewhere anyone could fake the headers.
@@ -32,6 +33,11 @@ if (onAzure)
 
 // Data: a SQLite file by default (or SQL Server), plus a folder for file-vault bytes. See "Designs" in appsettings.json.
 var storage = builder.Configuration.GetSection("Designs").Get<DesignsStorageOptions>() ?? new DesignsStorageOptions();
+if (owner.IsPublicSample)
+{
+    // Always a fresh, throwaway copy of the samples, never the real data folder: each restart puts everything back.
+    storage = new DesignsStorageOptions { DataFolder = Path.Combine(Path.GetTempPath(), "dts-sample-" + Guid.NewGuid().ToString("N")), SeedDemo = true, LockFiles = true };
+}
 builder.Services.AddDesignsStorage(storage, builder.Environment.ContentRootPath);
 builder.Services.AddScoped<ISearchProvider, DesignSearch>();
 builder.Services.AddScoped<Who>();
@@ -71,7 +77,8 @@ builder.Services.AddTrackerKit(o =>
     o.ContactEmail = builder.Configuration["Designs:ContactEmail"];
     o.ContactSubject = "Design Tracker question";
     o.DemoBanner = builder.Configuration.GetValue("Designs:ShowDemoBanner", storage.SeedDemo)
-        ? "Demo data — these designs, parts and suppliers are invented. Changes are saved to this site's database."
+        ? owner.IsPublicSample ? "Sample version — these designs, parts and suppliers are invented. Look around and try things; it all resets when the site restarts."
+        : "Demo data — these designs, parts and suppliers are invented. Changes are saved to this site's database."
         : null;
 });
 

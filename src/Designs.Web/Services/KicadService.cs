@@ -16,7 +16,7 @@ public sealed record KicadSyncResult(List<KicadOutput> Files, List<string> Log, 
 /// schematic PDF, BOM, Gerbers and drill files, pick-and-place and a STEP model, so they land in the vault
 /// without leaving the tracker. The project must be on the machine the tracker runs on.
 /// </summary>
-public sealed class KicadService(IConfiguration config, ILogger<KicadService> log)
+public sealed class KicadService(IConfiguration config, OwnerAccounts accounts, ILogger<KicadService> log)
 {
     public static readonly (string Key, string Label)[] OutputChoices =
     [
@@ -72,6 +72,8 @@ public sealed class KicadService(IConfiguration config, ILogger<KicadService> lo
 
     public async Task<KicadSyncResult> SyncAsync(KicadLink link, string designNumber, string revision, CancellationToken ct = default)
     {
+        // visitors to the public sample must not reach folders on the server
+        if (accounts.IsPublicSample) return new([], [], "KiCad sync is turned off in this sample version.", null);
         var logLines = new List<string>();
         var files = new List<KicadOutput>();
         var cli = FindCli();

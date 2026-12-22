@@ -129,13 +129,24 @@ Roles are unchanged: **Admin** (everything), **SuperUser** (edit every project),
 
 It is its own site, separate from RPTS. Never publish it over the RPTS2 site.
 
+### Sample version, to show the pages and features
+
+1. In Visual Studio, right-click **Designs.Web** › **Publish** › **Azure** › **Azure App Service (Linux)** › **Create new**. Pick a new name and the hosting plan RPTS2 already uses, then **Publish**.
+2. Sign in as `boop`, password `goop`.
+
+That's all. It holds only invented data, visitors can't add files, and everything resets when the site restarts. Never put real designs in it.
+
+### Private version, for real designs
+
+Adding the sign-in settings below turns the sample off.
+
 1. On your PC, run **Designs.Web**, sign in, and open `/set-password`. Choose a login and password and keep the three settings it makes.
 2. In Visual Studio, right-click **Designs.Web** › **Publish** › **Azure** › **Azure App Service (Linux)** › **Create new**. Pick a new name and the hosting plan RPTS2 already uses, then **Publish**.
 3. In the Azure portal, open the new site › **Settings** › **Environment variables**, add the three settings, and **Apply**. The site restarts.
 4. Under **Settings** › **Configuration** (General settings), turn on **Web sockets** if it's listed and **HTTPS Only**.
 
-Until step 3 is done nobody can sign in. The demo sign-in (`admin` / `demo`) works only on a developer's PC. Five wrong tries lock that network address out for 15 minutes. Changing the password signs out every older session.
-The online copy starts empty; set `Designs__SeedDemo` to `true` before the first start to fill it with the demo. Your local `App_Data` is never published.
+Until step 3 is done the site is the sample version (set `Designs__PublicSample` to `false` to keep it locked instead). The demo sign-in (`admin` / `demo`) works only on a developer's PC. Five wrong tries lock that network address out for 15 minutes. Changing the password signs out every older session.
+The private version starts empty. Your local `App_Data` is never published.
 
 ## Deploy to the IIS server
 

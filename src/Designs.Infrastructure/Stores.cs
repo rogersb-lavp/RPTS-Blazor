@@ -203,10 +203,17 @@ public sealed class EfReleaseStore(IDbContextFactory<DesignsDbContext> f) : IRel
 }
 
 /// <summary>Keeps file bytes in a folder, each under a random name; the database holds the real name and history.</summary>
+/// <summary>Someone tried to add a file on the public sample site.</summary>
+public sealed class FilesLockedException() : IOException("Adding files is turned off in this sample version.");
+
 public sealed class FolderBlobStore(string root) : IBlobStore
 {
+    /// <summary>When on, files can be opened but not added.</summary>
+    public bool Locked { get; set; }
+
     public async Task<(string Key, long Size)> SaveAsync(Stream content, CancellationToken ct = default)
     {
+        if (Locked) throw new FilesLockedException();
         var key = $"{DateTime.UtcNow:yyyy/MM}/{Guid.NewGuid():N}";
         var path = PathFor(key);
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);

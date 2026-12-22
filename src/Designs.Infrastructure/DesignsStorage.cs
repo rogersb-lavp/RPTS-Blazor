@@ -16,6 +16,8 @@ public sealed class DesignsStorageOptions
     public string DataFolder { get; set; } = "App_Data";
     /// <summary>Fill an empty database with the demo designs, parts and suppliers.</summary>
     public bool SeedDemo { get; set; } = true;
+    /// <summary>The public sample site: nothing may be added to the file vault once the samples are in.</summary>
+    public bool LockFiles { get; set; }
 }
 
 public static class DesignsStorage
@@ -42,7 +44,8 @@ public static class DesignsStorage
         services.AddSingleton<ISupplierStore, EfSupplierStore>();
         services.AddSingleton<IFileStore, EfFileStore>();
         services.AddSingleton<IReleaseStore, EfReleaseStore>();
-        services.AddSingleton<IBlobStore>(new FolderBlobStore(folder));
+        var vault = new FolderBlobStore(folder);
+        services.AddSingleton<IBlobStore>(vault);
         return services;
     }
 
@@ -51,6 +54,12 @@ public static class DesignsStorage
     /// (Uses EnsureCreated: fine for a new app; switch to EF migrations before changing the schema on a live database.)
     /// </summary>
     public static async Task InitializeAsync(IServiceProvider sp, CancellationToken ct = default)
+    {
+        await PrepareAsync(sp, ct);
+        if (sp.GetRequiredService<DesignsStorageOptions>().LockFiles && sp.GetRequiredService<IBlobStore>() is FolderBlobStore vault) vault.Locked = true;
+    }
+
+    private static async Task PrepareAsync(IServiceProvider sp, CancellationToken ct)
     {
         var f = sp.GetRequiredService<IDbContextFactory<DesignsDbContext>>();
         var o = sp.GetRequiredService<DesignsStorageOptions>();
