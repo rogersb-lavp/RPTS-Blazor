@@ -125,6 +125,18 @@ Nothing in this app creates or alters tables. There are no EF migrations.
 
 Roles are unchanged: **Admin** (everything), **SuperUser** (edit every project), **User** (edit projects where their people-list name is PI, Co-PI or 2nd Co-PI). One deliberate change: only Admins can delete a project (the MVC app let every User delete any project).
 
+## Put the Design Tracker online (Azure)
+
+It is its own site, separate from RPTS. Never publish it over the RPTS2 site.
+
+1. On your PC, run **Designs.Web**, sign in, and open `/set-password`. Choose a login and password and keep the three settings it makes.
+2. In Visual Studio, right-click **Designs.Web** › **Publish** › **Azure** › **Azure App Service (Linux)** › **Create new**. Pick a new name and the hosting plan RPTS2 already uses, then **Publish**.
+3. In the Azure portal, open the new site › **Settings** › **Environment variables**, add the three settings, and **Apply**. The site restarts.
+4. Under **Settings** › **Configuration** (General settings), turn on **Web sockets** if it's listed and **HTTPS Only**.
+
+Until step 3 is done nobody can sign in. The demo sign-in (`admin` / `demo`) works only on a developer's PC. Five wrong tries lock that network address out for 15 minutes. Changing the password signs out every older session.
+The online copy starts empty; set `Designs__SeedDemo` to `true` before the first start to fill it with the demo. Your local `App_Data` is never published.
+
 ## Deploy to the IIS server
 
 1. Install the **ASP.NET Core 10 Hosting Bundle** on the server and enable the IIS **WebSocket Protocol** feature (Blazor Server uses it).

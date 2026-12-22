@@ -13,6 +13,7 @@
   <ItemGroup>
     <Using Include="Xunit" />
     <ProjectReference Include="../../src/Designs.Core/Designs.Core.csproj" />
+    <ProjectReference Include="../../src/Tracker.Kit/Tracker.Kit.csproj" />
   </ItemGroup>
   <ItemGroup>
     <None Include="kicad-bom-sample.xml" CopyToOutputDirectory="PreserveNewest" />

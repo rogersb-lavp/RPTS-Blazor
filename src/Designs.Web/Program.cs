@@ -4,15 +4,31 @@ using Designs.Infrastructure;
 using Designs.Web.Services;
 using Tracker.Kit;
 using Tracker.Kit.Auth;
+using Microsoft.AspNetCore.HttpOverrides;
 
 var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddRazorComponents().AddInteractiveServerComponents();
 builder.Services.AddHttpContextAccessor();
 
-// Sign-in: the kit's cookie session; demo accounts until a real account store is added.
+// Sign-in: the kit's cookie session, with one owner account from settings (see /set-password).
 builder.Services.AddKitSignIn("designs.auth");
-builder.Services.AddSingleton<IKitAccounts, DemoAccounts>();
+builder.Services.AddSingleton<OwnerAccounts>();
+builder.Services.AddSingleton<IKitAccounts>(sp => sp.GetRequiredService<OwnerAccounts>());
+
+// Azure App Service passes requests on through its own front end, which adds the visitor's address and https.
+// Trust that only when really running there; elsewhere anyone could fake the headers.
+var onAzure = !string.IsNullOrEmpty(Environment.GetEnvironmentVariable("WEBSITE_SITE_NAME"));
+if (onAzure)
+{
+    builder.Services.Configure<ForwardedHeadersOptions>(o =>
+    {
+        o.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
+        o.ForwardLimit = 1;   // only the entry Azure itself added
+        o.KnownIPNetworks.Clear();
+        o.KnownProxies.Clear();
+    });
+}
 
 // Data: a SQLite file by default (or SQL Server), plus a folder for file-vault bytes. See "Designs" in appsettings.json.
 var storage = builder.Configuration.GetSection("Designs").Get<DesignsStorageOptions>() ?? new DesignsStorageOptions();
@@ -60,6 +76,7 @@ builder.Services.AddTrackerKit(o =>
 });
 
 var app = builder.Build();
+if (onAzure) app.UseForwardedHeaders();
 
 await DesignsStorage.InitializeAsync(app.Services);
 

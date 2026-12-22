@@ -19,6 +19,9 @@ public interface IKitAccounts
 {
     /// <summary>The account if the password is right; null otherwise.</summary>
     Task<KitAccount?> ValidateAsync(string login, string password, CancellationToken ct = default);
+
+    /// <summary>A value that changes when the person's password does. Sessions made with an older value are signed out.</summary>
+    string Stamp(string login) => "";
 }
 
 /// <summary>
@@ -29,6 +32,7 @@ public interface IKitAccounts
 public static class KitSignIn
 {
     public const string AdminRole = "Admin";
+    private const string StampClaim = "kit:stamp";
 
     public static IServiceCollection AddKitSignIn(this IServiceCollection services, string cookieName = "kit.auth")
     {
@@ -43,11 +47,19 @@ public static class KitSignIn
                 o.Cookie.SameSite = SameSiteMode.Lax;
                 o.ExpireTimeSpan = TimeSpan.FromHours(10);
                 o.SlidingExpiration = true;
+                o.Events.OnValidatePrincipal = async c =>
+                {
+                    var now = c.HttpContext.RequestServices.GetRequiredService<IKitAccounts>().Stamp(c.Principal?.Identity?.Name ?? "");
+                    if ((c.Principal?.FindFirst(StampClaim)?.Value ?? "") == now) return;
+                    c.RejectPrincipal();
+                    await c.HttpContext.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
+                };
             });
         services.AddAuthorizationBuilder()
             .SetFallbackPolicy(new AuthorizationPolicyBuilder().RequireAuthenticatedUser().Build())
             .AddPolicy("Admin", p => p.RequireRole(AdminRole));
         services.AddCascadingAuthenticationState();
+        services.AddSingleton(new SignInGuard(TimeProvider.System));
         return services;
     }
 
@@ -60,19 +72,25 @@ public static class KitSignIn
             [FromForm] string? returnUrl,
             [FromForm] bool? remember,
             IKitAccounts accounts,
+            SignInGuard guard,
             IOptions<KitOptions> options) =>
         {
             var safe = IsLocal(returnUrl) ? returnUrl! : "/";
+            var address = http.Connection.RemoteIpAddress;
+            if (!guard.TryBegin(address))
+                return Results.Redirect($"/login?error={Uri.EscapeDataString($"Too many wrong tries. Wait {SignInGuard.Wait.TotalMinutes:0} minutes, then try again.")}&returnUrl={Uri.EscapeDataString(safe)}");
             var account = await accounts.ValidateAsync(login?.Trim() ?? "", password ?? "", http.RequestAborted);
             if (account is null)
             {
                 return Results.Redirect($"/login?error={Uri.EscapeDataString("That login and password don't match.")}" +
                                         $"&login={Uri.EscapeDataString(login ?? "")}&returnUrl={Uri.EscapeDataString(safe)}");
             }
+            guard.Succeeded(address);
             var claims = new List<Claim>
             {
                 new(ClaimTypes.Name, account.Login),
                 new(options.Value.DisplayNameClaim, account.DisplayName),
+                new(StampClaim, accounts.Stamp(account.Login)),
             };
             claims.AddRange(account.Roles.Select(r => new Claim(ClaimTypes.Role, r)));
             var principal = new ClaimsPrincipal(new ClaimsIdentity(claims, CookieAuthenticationDefaults.AuthenticationScheme));

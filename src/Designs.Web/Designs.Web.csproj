@@ -15,4 +15,10 @@
     <ProjectReference Include="..\Designs.Infrastructure\Designs.Infrastructure.csproj" />
   </ItemGroup>
 
+  <!-- Your local database and file vault stay on this PC: never publish them with the site. -->
+  <ItemGroup>
+    <Content Update="App_Data/**" CopyToPublishDirectory="Never" CopyToOutputDirectory="Never" />
+    <None Update="App_Data/**" CopyToPublishDirectory="Never" CopyToOutputDirectory="Never" />
+  </ItemGroup>
+
 </Project>

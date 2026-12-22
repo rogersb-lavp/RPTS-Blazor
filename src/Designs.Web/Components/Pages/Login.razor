@@ -2,6 +2,7 @@
 @attribute [AllowAnonymous]
 @attribute [ExcludeFromInteractiveRouting]
 @layout EmptyLayout
+@inject OwnerAccounts Accounts
 
 <PageTitle>Sign in · Design Tracker</PageTitle>
 
@@ -9,4 +10,10 @@
                Headline="From first notes to a board that ships."
                Blurb="Keep the research, requirements, BOM, suppliers, conversations, files and builds for every design in one place."
                Footer="Built on the Tracker Kit"
-               DemoHint="Demo mode: sign in as admin with password demo." />
+               DemoHint="@Hint" />
+
+@code {
+    private string? Hint => Accounts.IsDemo ? "Demo mode on this PC: sign in as admin with password demo."
+        : Accounts.IsSet ? null
+        : "Sign-in isn't set up on this server yet, so nobody can get in. The owner needs to add the sign-in settings.";
+}

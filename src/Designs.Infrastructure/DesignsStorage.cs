@@ -57,6 +57,9 @@ public static class DesignsStorage
         await using (var db = await f.CreateDbContextAsync(ct))
         {
             await db.Database.EnsureCreatedAsync(ct);
+            // SQLite's write-ahead log needs shared memory, which a network folder like Azure's /home doesn't give reliably.
+            if (db.Database.IsSqlite() && !string.IsNullOrEmpty(Environment.GetEnvironmentVariable("WEBSITE_SITE_NAME")))
+                await db.Database.ExecuteSqlRawAsync("PRAGMA journal_mode=DELETE;", ct);
             await AddMissingColumnsAsync(db, ct);
             await FileUnderDigiKeyAsync(db, ct);
             if (!o.SeedDemo || await db.Designs.AnyAsync(ct) || await db.Parts.AnyAsync(ct)) return;
