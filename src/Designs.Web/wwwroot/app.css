@@ -435,3 +435,10 @@ table.params td .err { font-size: 12px; margin-top: 2px; }
 .trace tr.clean td:first-child { box-shadow: inset 3px 0 0 #16a34a; }
 .trace tr.gappy td:first-child { box-shadow: inset 3px 0 0 #dc2626; }
 .layer-tag { font-size: 11px; text-transform: uppercase; letter-spacing: .03em; color: var(--muted, #6b7280); }
+
+/* Comments from the owner and the reviewer */
+.comments { max-width: 760px; }
+.comment { border-left: 3px solid var(--amber); padding: 4px 0 4px 12px; margin-bottom: 12px; }
+.comment.done { border-left-color: var(--line); opacity: .75; }
+.comment-head { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; font-size: 13.5px; }
+.comment-text { white-space: pre-wrap; overflow-wrap: anywhere; margin-top: 2px; }

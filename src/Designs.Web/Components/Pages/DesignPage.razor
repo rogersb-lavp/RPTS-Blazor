@@ -5,6 +5,7 @@
 @inject IPartStore PartStore
 @inject IFileStore FileStore
 @inject IReleaseStore ReleaseStore
+@inject ICommentStore Comments
 @inject NavigationManager Nav
 @inject Toasts Toasts
 @inject IJSRuntime JS
@@ -382,6 +383,14 @@
         <DesignFiles DesignId="D.Id" Revision="@D.Revision" Kind="D.Kind" Stamp="FilesStamp" OnChanged="FilesChanged" />
         break;
 
+    case "comments":
+        <div class="tab-actions">
+            <span class="muted">Feedback from you and your reviewer. The number on the tab counts the ones not marked done.</span>
+            <a class="btn sm" href="/review/@D.Id">See the reviewer's page</a>
+        </div>
+        <CommentBox DesignId="D.Id" All="true" CanFinish="true" OnChanged="CountComments" />
+        break;
+
     case "releases":
         <DesignReleases Design="D" Parts="PartsById" Suppliers="SuppliersById" Dirty="Dirty" OnReleased="Released" />
         break;
@@ -583,8 +592,8 @@
     </div>
 }
 
-<ConfirmDialog @bind-Open="AskDelete" Title="Delete this design?" ConfirmText="Delete design" Danger="true" OnConfirm="Delete">
-    <p>@D.Number, @D.Name, and everything in it (notes, BOM, files, releases, tasks) will be removed.</p>
+<ConfirmDialog @bind-Open="AskDelete" Title="Delete this design?" ConfirmText="Delete design" Danger="true" TypeToConfirm="yes" OnConfirm="Delete">
+    <p>@D.Number, @D.Name, and everything in it (notes, BOM, files, comments, releases, tasks) will be removed for good. This can't be undone.</p>
 </ConfirmDialog>
 
 <ConfirmDialog @bind-Open="AskLeave" Title="Leave without saving?" ConfirmText="Discard changes" Danger="true" OnConfirm="ConfirmLeave">
@@ -602,7 +611,7 @@
     private Dictionary<int, Part> PartsById = [];
     private Dictionary<int, Supplier> SuppliersById = [];
     private List<BomRow> BomRows = [];
-    private int FileCount, ReleaseCount;
+    private int FileCount, ReleaseCount, CommentCount;
     private Release? LastRelease;
     private List<Supplier> SupplierList = [];
     private List<TimelineRow> TimelineRows = [];
@@ -623,6 +632,7 @@
         new("overview", "Overview", 0),
         new("print", "3D part", 0),
         new("files", "Files", FileCount),
+        new("comments", "Comments", CommentCount),
         new("reqs", "Requirements", D!.Requirements.Count),
         new("notes", "Research notes", D.Notes.Count),
         new("tasks", "Tasks", D.Tasks.Count),
@@ -639,6 +649,7 @@
         new("notes", "Research notes", D.Notes.Count),
         new("talk", "Conversations", D.Conversations.Count),
         new("files", "Files", FileCount),
+        new("comments", "Comments", CommentCount),
         new("tasks", "Tasks", D.Tasks.Count),
         new("changes", "Changes", D.Changes.Count),
         new("releases", "Releases", ReleaseCount),
@@ -651,6 +662,7 @@
         new("bom", "BOM", D.Bom.Count),
         new("talk", "Conversations", D.Conversations.Count),
         new("files", "Files", FileCount),
+        new("comments", "Comments", CommentCount),
         new("tasks", "Tasks", D.Tasks.Count),
         new("builds", "Builds", D.Builds.Count),
         new("changes", "Changes", D.Changes.Count),
@@ -685,10 +697,13 @@
             FileCount = (await FileStore.ListAsync(D.Id)).Count;
             var rel = await ReleaseStore.ListAsync(D.Id);
             ReleaseCount = rel.Count;
+            await CountComments();
             LastRelease = rel.MaxBy(r => r.Released);
         }
         Recalc();
     }
+
+    private async Task CountComments() => CommentCount = (await Comments.ListAsync(Id)).Count(c => !c.Done);
 
     private void Recalc()
     {

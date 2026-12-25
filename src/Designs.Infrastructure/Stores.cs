@@ -51,6 +51,7 @@ public sealed class EfDesignStore(IDbContextFactory<DesignsDbContext> f) : IDesi
         await db.Designs.Where(d => d.Id == id).ExecuteDeleteAsync(ct);
         await db.Files.Where(x => x.DesignId == id).ExecuteDeleteAsync(ct);
         await db.Releases.Where(x => x.DesignId == id).ExecuteDeleteAsync(ct);
+        await db.Comments.Where(x => x.DesignId == id).ExecuteDeleteAsync(ct);
     }
 }
 
@@ -199,6 +200,32 @@ public sealed class EfReleaseStore(IDbContextFactory<DesignsDbContext> f) : IRel
         db.Releases.Add(release);
         await db.SaveChangesAsync(ct);
         return release.Id;
+    }
+}
+
+public sealed class EfCommentStore(IDbContextFactory<DesignsDbContext> f) : ICommentStore
+{
+    public async Task<List<ReviewComment>> ListAsync(int designId, CancellationToken ct = default)
+    {
+        await using var db = await f.CreateDbContextAsync(ct);
+        return await db.Comments.AsNoTracking().Where(c => c.DesignId == designId).OrderBy(c => c.Id).ToListAsync(ct);
+    }
+
+    public async Task<int> AddAsync(ReviewComment comment, CancellationToken ct = default)
+    {
+        await using var db = await f.CreateDbContextAsync(ct);
+        comment.Id = 0;
+        comment.WhenUtc = DateTime.UtcNow;
+        if (comment.Text.Length > ReviewComment.MaxLength) comment.Text = comment.Text[..ReviewComment.MaxLength];
+        db.Comments.Add(comment);
+        await db.SaveChangesAsync(ct);
+        return comment.Id;
+    }
+
+    public async Task SetDoneAsync(int id, bool done, CancellationToken ct = default)
+    {
+        await using var db = await f.CreateDbContextAsync(ct);
+        await db.Comments.Where(c => c.Id == id).ExecuteUpdateAsync(s => s.SetProperty(c => c.Done, done), ct);
     }
 }
 

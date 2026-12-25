@@ -18,6 +18,7 @@ public sealed class DesignsDbContext(DbContextOptions<DesignsDbContext> options)
     public DbSet<Supplier> Suppliers => Set<Supplier>();
     public DbSet<DesignFile> Files => Set<DesignFile>();
     public DbSet<Release> Releases => Set<Release>();
+    public DbSet<ReviewComment> Comments => Set<ReviewComment>();
 
     protected override void OnModelCreating(ModelBuilder b)
     {
@@ -96,6 +97,17 @@ public sealed class DesignsDbContext(DbContextOptions<DesignsDbContext> options)
             e.HasIndex(x => new { x.DesignId, x.Revision }).IsUnique();
             e.Property(x => x.Revision).HasMaxLength(20);
             Json(e.Property(x => x.Snapshot));
+        });
+
+        // An older database gets this table from DesignsStorage.AddCommentsTableAsync: keep the two the same.
+        b.Entity<ReviewComment>(e =>
+        {
+            e.ToTable("Comments");
+            e.HasKey(x => x.Id);
+            e.HasIndex(x => x.DesignId);
+            e.Property(x => x.FileName).HasMaxLength(320);
+            e.Property(x => x.Author).HasMaxLength(200);
+            e.Property(x => x.Text).HasMaxLength(ReviewComment.MaxLength);
         });
     }
 

@@ -34,13 +34,13 @@ public static class KicadLibraryApi
 
     public static void Map(WebApplication app)
     {
-        // The library file for KiCad, for signed-in users only (it carries the token).
+        // The library file for KiCad, for the owner only (it carries the token).
         app.MapGet("/kicad/library-file", (HttpContext http) =>
         {
             var root = $"{http.Request.Scheme}://{http.Request.Host}{http.Request.PathBase}{Root}";
             var text = KicadLib.HttpLibFile(root, Token(http.RequestServices));
             return Results.File(System.Text.Encoding.UTF8.GetBytes(text), "application/json", "DTS Parts.kicad_httplib");
-        });
+        }).RequireAuthorization("Admin");
 
         var g = app.MapGroup("/kicad/v1").AllowAnonymous();
 

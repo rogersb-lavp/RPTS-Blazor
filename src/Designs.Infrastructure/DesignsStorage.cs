@@ -44,6 +44,7 @@ public static class DesignsStorage
         services.AddSingleton<ISupplierStore, EfSupplierStore>();
         services.AddSingleton<IFileStore, EfFileStore>();
         services.AddSingleton<IReleaseStore, EfReleaseStore>();
+        services.AddSingleton<ICommentStore, EfCommentStore>();
         var vault = new FolderBlobStore(folder);
         services.AddSingleton<IBlobStore>(vault);
         return services;
@@ -70,6 +71,7 @@ public static class DesignsStorage
             if (db.Database.IsSqlite() && !string.IsNullOrEmpty(Environment.GetEnvironmentVariable("WEBSITE_SITE_NAME")))
                 await db.Database.ExecuteSqlRawAsync("PRAGMA journal_mode=DELETE;", ct);
             await AddMissingColumnsAsync(db, ct);
+            await AddCommentsTableAsync(db, ct);
             await FileUnderDigiKeyAsync(db, ct);
             if (!o.SeedDemo || await db.Designs.AnyAsync(ct) || await db.Parts.AnyAsync(ct)) return;
         }
@@ -130,6 +132,32 @@ public static class DesignsStorage
         }
         finally { await db.Database.CloseConnectionAsync(); }
         await AddPartColumnsAsync(db, ct);
+    }
+
+    /// <summary>Adds the Comments table to a database made before reviewers could comment. Does nothing when it is there.</summary>
+    private static async Task AddCommentsTableAsync(DesignsDbContext db, CancellationToken ct)
+    {
+        string[] sql = db.Database.ProviderName?.Contains("SqlServer") == true
+            ?
+            [
+                """
+                IF OBJECT_ID('Comments') IS NULL
+                BEGIN
+                    CREATE TABLE [Comments] ([Id] int IDENTITY NOT NULL CONSTRAINT [PK_Comments] PRIMARY KEY, [DesignId] int NOT NULL, [FileId] int NULL,
+                        [FileName] nvarchar(320) NOT NULL, [Author] nvarchar(200) NOT NULL, [Text] nvarchar(4000) NOT NULL, [WhenUtc] datetime2 NOT NULL, [Done] bit NOT NULL);
+                    CREATE INDEX [IX_Comments_DesignId] ON [Comments] ([DesignId]);
+                END
+                """,
+            ]
+            :
+            [
+                """
+                CREATE TABLE IF NOT EXISTS "Comments" ("Id" INTEGER NOT NULL CONSTRAINT "PK_Comments" PRIMARY KEY AUTOINCREMENT, "DesignId" INTEGER NOT NULL, "FileId" INTEGER NULL,
+                    "FileName" TEXT NOT NULL, "Author" TEXT NOT NULL, "Text" TEXT NOT NULL, "WhenUtc" TEXT NOT NULL, "Done" INTEGER NOT NULL)
+                """,
+                "CREATE INDEX IF NOT EXISTS \"IX_Comments_DesignId\" ON \"Comments\" (\"DesignId\")",
+            ];
+        foreach (var s in sql) await db.Database.ExecuteSqlRawAsync(s, ct);
     }
 
     /// <summary>The same for the Parts table.</summary>

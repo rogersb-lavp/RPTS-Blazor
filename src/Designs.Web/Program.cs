@@ -4,6 +4,7 @@ using Designs.Infrastructure;
 using Designs.Web.Services;
 using Tracker.Kit;
 using Tracker.Kit.Auth;
+using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.HttpOverrides;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -16,6 +17,8 @@ builder.Services.AddKitSignIn("designs.auth");
 var owner = new OwnerAccounts(builder.Configuration, builder.Environment);
 builder.Services.AddSingleton(owner);
 builder.Services.AddSingleton<IKitAccounts>(owner);
+// A reviewer who opens one of the owner's pages is taken to the review pages instead.
+builder.Services.PostConfigure<CookieAuthenticationOptions>(CookieAuthenticationDefaults.AuthenticationScheme, o => o.AccessDeniedPath = "/review");
 
 // Azure App Service passes requests on through its own front end, which adds the visitor's address and https.
 // Trust that only when really running there; elsewhere anyone could fake the headers.
@@ -71,6 +74,9 @@ builder.Services.AddTrackerKit(o =>
         new("/parts", "grid", "Parts library", Group: "Library"),
         new("/suppliers", "truck", "Suppliers"),
     ];
+    // Those pages are the owner's. A reviewer gets the review pages only (see Components/Review).
+    o.Nav = [.. o.Nav.Select(n => n with { Role = KitSignIn.AdminRole }), new("/review", "folder", "Review", Role: OwnerAccounts.ReviewerRole)];
+    o.SearchRole = KitSignIn.AdminRole;
     o.ThemeInSidebar = true;
     o.SearchLabel = "Find a design or part";
     o.SearchPlaceholder = "Find a design, a part number or an MPN";

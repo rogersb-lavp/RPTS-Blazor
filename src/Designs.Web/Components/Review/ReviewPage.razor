@@ -1,0 +1,106 @@
+@page "/review/{Id:int}"
+@inject IDesignStore Store
+@inject IFileStore Files
+@inject ICommentStore Comments
+
+@* What a reviewer sees: the design's files, each with a viewer and comments. Nothing here changes the design. *@
+<PageTitle>@(D?.Number ?? "Design") · Design Tracker</PageTitle>
+
+@if (D is null)
+{
+    @if (Loaded) { <div class="empty"><h3>That design was not found</h3><p><a href="/review">Back to the list</a></p></div> }
+    else { <p class="muted">Loading…</p> }
+    return;
+}
+
+<div class="crumbs"><a href="/review">Designs to review</a> / @D.Number</div>
+<div class="proj-head">
+    <div>
+        <div class="proj-code"><span class="shield">@D.Number</span><span class="tag light">Rev @D.Revision</span></div>
+        <h1 class="proj-title">@D.Name</h1>
+        @if (!string.IsNullOrWhiteSpace(D.Summary)) { <p style="white-space:pre-line;max-width:900px">@D.Summary</p> }
+    </div>
+</div>
+
+<div class="files-split @(Viewing is null ? "" : "viewing")">
+    <div class="files-main">
+        <section class="panel" style="margin-bottom:16px">
+            <div class="panel-head"><h2>Files</h2><span class="aside">Click a name to see it. The arrow downloads it.</span></div>
+            <div class="panel-body">
+                @if (List.Count == 0) { <p class="muted">No files yet.</p> }
+                else
+                {
+                    <div class="table-wrap">
+                        <table class="data">
+                            <thead><tr><th>File</th><th style="width:130px" class="col-wide">Kind</th><th style="width:60px" class="col-wide">Rev</th><th style="width:80px" class="right col-wide">Size</th><th style="width:130px"></th></tr></thead>
+                            <tbody>
+                                @foreach (var f in List)
+                                {
+                                    var v = f.Latest;
+                                    var n = Count(f.Id);
+                                    <tr class="@(Viewing?.Id == f.Id ? "showing" : "")" @key="f.Id">
+                                        <td class="name">
+                                            @if (v is not null)
+                                            {
+                                                <a href="/files/@f.Id/v/@v.Number" title="Show it" @onclick="() => Show(f)" @onclick:preventDefault>@f.Name</a>
+                                                <a class="dl" href="/files/@f.Id/v/@v.Number" download title="Download" aria-label="Download @f.Name"><Icon Name="download" Size="13" /></a>
+                                            }
+                                            else { @f.Name }
+                                            @if (!string.IsNullOrWhiteSpace(f.Note)) { <div class="muted" style="font-size:12.5px;font-weight:500">@f.Note</div> }
+                                        </td>
+                                        <td class="col-wide">@f.Kind.Label()</td>
+                                        <td class="col-wide">@f.Revision</td>
+                                        <td class="right num col-wide">@Size(v?.Size ?? 0)</td>
+                                        <td class="right"><button class="btn sm" aria-expanded="@(Open == f.Id ? "true" : "false")" @onclick="() => Open = Open == f.Id ? null : f.Id">Comments@(n > 0 ? $" ({n})" : "")</button></td>
+                                    </tr>
+                                    @if (Open == f.Id)
+                                    {
+                                        <tr class="sub-row"><td colspan="5"><CommentBox DesignId="D.Id" FileId="f.Id" FileName="@Named(f)" OnChanged="LoadComments" /></td></tr>
+                                    }
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                }
+            </div>
+        </section>
+        <section class="panel">
+            <div class="panel-head"><h2>Comments on the whole project</h2></div>
+            <div class="panel-body"><CommentBox DesignId="D.Id" OnChanged="LoadComments" /></div>
+        </section>
+    </div>
+    @if (Viewing is { Latest: { } shown } vf)
+    {
+        <FileViewer @key="vf.Id" File="vf" Version="shown" OnClose="() => Viewing = null" />
+    }
+</div>
+
+@code {
+    [Parameter] public int Id { get; set; }
+    private Design? D;
+    private List<DesignFile> List = [];
+    private List<ReviewComment> Said = [];
+    private DesignFile? Viewing;
+    private int? Open;
+    private bool Loaded;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (D?.Id == Id) return;
+        Viewing = null;
+        Open = null;
+        D = await Store.GetAsync(Id);
+        if (D is not null)
+        {
+            List = (await Files.ListAsync(Id)).OrderByDescending(f => f.Revision.Length).ThenByDescending(f => f.Revision).ToList();   // newest revision first
+            await LoadComments();
+        }
+        Loaded = true;
+    }
+
+    private async Task LoadComments() => Said = await Comments.ListAsync(Id);
+    private int Count(int fileId) => Said.Count(c => c.FileId == fileId);
+    private void Show(DesignFile f) { Viewing = f; Open = f.Id; }
+    private static string Named(DesignFile f) => f.Latest is { Number: > 1 } v ? $"{f.Name} (v{v.Number})" : f.Name;
+    private static string Size(long b) => b >= 1 << 20 ? $"{b / 1048576.0:0.0} MB" : b >= 1024 ? $"{b / 1024.0:0} KB" : $"{b} B";
+}

@@ -140,13 +140,15 @@ That's all. It holds only invented data, visitors can't add files, and everythin
 
 Adding the sign-in settings below turns the sample off.
 
-1. On your PC, run **Designs.Web**, sign in, and open `/set-password`. Choose a login and password and keep the three settings it makes.
+1. On your PC, run **Designs.Web**, sign in, and open `/set-password`. Choose a login and password and keep the three settings it makes. To let someone look and comment, choose **A reviewer** on the same page and make three more for them, with a different login.
 2. In Visual Studio, right-click **Designs.Web** › **Publish** › **Azure** › **Azure App Service (Linux)** › **Create new**. Pick a new name and the hosting plan RPTS2 already uses, then **Publish**.
-3. In the Azure portal, open the new site › **Settings** › **Environment variables**, add the three settings, and **Apply**. The site restarts.
+3. In the Azure portal, open the new site › **Settings** › **Environment variables**, add the settings, and **Apply**. The site restarts.
 4. Under **Settings** › **Configuration** (General settings), turn on **Web sockets** if it's listed and **HTTPS Only**.
 
 Until step 3 is done the site is the sample version (set `Designs__PublicSample` to `false` to keep it locked instead). The demo sign-in (`admin` / `demo`) works only on a developer's PC. Five wrong tries lock that network address out for 15 minutes. Changing the password signs out every older session.
 The private version starts empty. Your local `App_Data` is never published.
+
+**What a reviewer can do.** See every design on that site, open and download its files, and comment on a file or on the whole project. They can't change, add or delete anything, and don't see the BOM, suppliers, notes or other pages. You read their comments on the design's **Comments** tab, where you can answer and mark them done. To try it on your PC, sign in as `reviewer`, password `demo`. New pages go to the owner only unless they are put in `Components/Review`.
 
 ## Deploy to the IIS server
 

@@ -1,0 +1,29 @@
+@page "/review"
+@inject IDesignStore Store
+
+<PageTitle>Designs to review · Design Tracker</PageTitle>
+<div class="page-head"><div class="titles"><h1>Designs to review</h1><p>Open one to see its files and leave comments.</p></div></div>
+
+@if (List is { Count: 0 })
+{
+    <div class="empty"><h3>Nothing here yet</h3><p>The owner hasn't added a design.</p></div>
+}
+else if (List is not null)
+{
+    <div class="table-wrap">
+        <table class="data">
+            <thead><tr><th style="width:110px">Number</th><th>Name</th><th style="width:80px">Rev</th><th style="width:170px">Last changed</th></tr></thead>
+            <tbody>
+                @foreach (var d in List)
+                {
+                    <tr><td><a href="/review/@d.Id">@d.Number</a></td><td><a href="/review/@d.Id">@d.Name</a></td><td>@d.Revision</td><td>@d.LastChanged.ToString("MMM d, yyyy")</td></tr>
+                }
+            </tbody>
+        </table>
+    </div>
+}
+
+@code {
+    private List<Design>? List;
+    protected override async Task OnInitializedAsync() => List = await Store.ListAsync();
+}

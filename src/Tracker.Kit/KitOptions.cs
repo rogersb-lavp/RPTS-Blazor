@@ -22,6 +22,9 @@ public sealed class KitOptions
     /// <summary>Placeholder inside the search box.</summary>
     public string SearchPlaceholder { get; set; } = "Type to search";
 
+    /// <summary>Only people in this role get the search box; null means everyone.</summary>
+    public string? SearchRole { get; set; }
+
     /// <summary>Address for the "Contact us" link; leave empty to hide it.</summary>
     public string? ContactEmail { get; set; }
 

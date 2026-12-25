@@ -41,13 +41,14 @@
         <nav class="nav" @onclick="() => NavOpen = false">
             @foreach (var item in O.Nav)
             {
-                @if (item.Group is { } g)
+                @if (item.Group is { } g && item.Role is null)
                 {
                     <div class="nav-group">@g</div>
                 }
                 @if (item.Role is { } role)
                 {
                     <AuthorizeView Roles="@role">
+                        @if (item.Group is { } rg) { <div class="nav-group">@rg</div> }
                         <NavLink href="@item.Href" Match="@(item.ExactMatch ? NavLinkMatch.All : NavLinkMatch.Prefix)"><Icon Name="@item.Icon" /> <span class="lbl">@item.Label</span></NavLink>
                     </AuthorizeView>
                 }
@@ -80,9 +81,12 @@
         }
         <header class="topbar">
             <button class="btn ghost icon menu-btn" aria-label="Open menu" @onclick="() => NavOpen = !NavOpen"><Icon Name="menu" /></button>
-            <button class="search-trigger" @onclick="() => PaletteOpen = true">
-                <Icon Name="search" /> @O.SearchLabel <kbd>Ctrl K</kbd>
-            </button>
+            @if (CanSearch)
+            {
+                <button class="search-trigger" @onclick="() => PaletteOpen = true">
+                    <Icon Name="search" /> @O.SearchLabel <kbd>Ctrl K</kbd>
+                </button>
+            }
             <div class="spacer"></div>
             @if (!O.ThemeInSidebar)
             {
@@ -97,7 +101,7 @@
     </div>
 </div>
 
-<SearchPalette @bind-Open="PaletteOpen" />
+@if (CanSearch) { <SearchPalette @bind-Open="PaletteOpen" /> }
 <Toaster />
 
 <div id="blazor-error-ui" data-nosnippet>
@@ -108,12 +112,16 @@
 
 @code {
     private KitOptions O => Options.Value;
+    [CascadingParameter] private Task<AuthenticationState>? Auth { get; set; }
+    private bool CanSearch;
     private bool NavOpen;
     private bool PaletteOpen;
     private bool Dark;
     private DotNetObjectReference<KitLayout>? _self;
 
     protected override void OnInitialized() => Nav.LocationChanged += OnNav;
+    protected override async Task OnParametersSetAsync() =>
+        CanSearch = O.SearchRole is null || (Auth is not null && (await Auth).User.IsInRole(O.SearchRole));
     private void OnNav(object? s, LocationChangedEventArgs e) { NavOpen = false; }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)

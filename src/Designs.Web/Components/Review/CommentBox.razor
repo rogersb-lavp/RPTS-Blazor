@@ -1,0 +1,85 @@
+@inject ICommentStore Comments
+@inject Toasts Toasts
+@inject Who Who
+
+@* Comments on one file, or on the whole project, with a box to add one. All="true" lists every comment on the design. *@
+<div class="comments">
+    @if (List is { Count: 0 })
+    {
+        <p class="muted" style="margin:0 0 10px">No comments yet.</p>
+    }
+    @foreach (var c in List ?? [])
+    {
+        <div class="comment @(c.Done ? "done" : "")" @key="c.Id">
+            <div class="comment-head">
+                <b>@c.Author</b> <span class="muted">@When(c.WhenUtc)</span>
+                @if (All) { <span class="tag light">@(c.FileName.Length > 0 ? c.FileName : "Whole project")</span> }
+                @if (c.Done) { <span class="tag good">Done</span> }
+                @if (CanFinish) { <button class="btn ghost sm" @onclick="() => SetDone(c)">@(c.Done ? "Not done" : "Mark done")</button> }
+            </div>
+            <div class="comment-text">@c.Text</div>
+        </div>
+    }
+    <div class="field">
+        <label for="@BoxId">@(FileId is null ? "Comment on the whole project" : $"Comment on {FileName}")</label>
+        <textarea id="@BoxId" class="input" rows="3" maxlength="@ReviewComment.MaxLength" @bind="Text" @bind:event="oninput"></textarea>
+    </div>
+    <button class="btn primary sm" style="margin-top:8px" disabled="@(Busy || string.IsNullOrWhiteSpace(Text))" @onclick="Add">Add comment</button>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public int DesignId { get; set; }
+    [Parameter] public int? FileId { get; set; }
+    [Parameter] public string FileName { get; set; } = "";
+    [Parameter] public bool All { get; set; }
+    /// <summary>Show "Mark done" (the owner's screen only).</summary>
+    [Parameter] public bool CanFinish { get; set; }
+    [Parameter] public EventCallback OnChanged { get; set; }
+
+    private List<ReviewComment>? List;
+    private string Text = "";
+    private bool Busy;
+    private (int, int?)? Shown;
+    private string BoxId => $"comment-{FileId?.ToString() ?? "all"}";
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (Shown == (DesignId, FileId)) return;
+        Shown = (DesignId, FileId);
+        Text = "";
+        await Load();
+    }
+
+    private async Task Load() => List = (await Comments.ListAsync(DesignId)).Where(c => All || c.FileId == FileId).ToList();
+
+    private async Task Add()
+    {
+        if (Busy || string.IsNullOrWhiteSpace(Text)) return;
+        Busy = true;
+        try
+        {
+            await Comments.AddAsync(new ReviewComment { DesignId = DesignId, FileId = FileId, FileName = FileName, Author = await Who.NameAsync(), Text = Text.Trim() });
+            Text = "";
+            await Load();
+            Toasts.Show("Comment added.");
+            await OnChanged.InvokeAsync();
+        }
+        catch (Exception)
+        {
+            Toasts.Show("The comment wasn't saved. Your words are still in the box, so try again.", error: true);
+        }
+        finally { Busy = false; }
+    }
+
+    private async Task SetDone(ReviewComment c)
+    {
+        await Comments.SetDoneAsync(c.Id, !c.Done);
+        await Load();
+        await OnChanged.InvokeAsync();
+    }
+
+    // A server in the cloud keeps UTC, so show Eastern time rather than the server's.
+    private static readonly TimeZoneInfo Eastern = TimeZoneInfo.TryFindSystemTimeZoneById("America/New_York", out var z) ? z : TimeZoneInfo.Local;
+    private static string When(DateTime utc) =>
+        TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(utc, DateTimeKind.Utc), Eastern).ToString("MMM d, yyyy h:mm tt");
+}
